@@ -27,20 +27,31 @@ class Evidence:
                 "limitations": list(self.limitations), "unavailable": list(self.unavailable)}
 
 
-def selection_schema():
+def selection_schema(evidence):
     return {
         "type": "object",
         "properties": {
             "status": {"type": "string", "enum": ["answered", "insufficient"]},
-            "fact_ids": {"type": "array", "items": {"type": "string"}},
+            "fact_ids": {"type": "array", "items": {"type": "string",
+                                                   "enum": [fact.id for fact in evidence.facts]}},
         },
         "required": ["status", "fact_ids"],
+        "additionalProperties": False,
     }
+
+
+def _unique_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON field")
+        result[key] = value
+    return result
 
 
 def validate_selection(raw, evidence):
     try:
-        value = json.loads(raw)
+        value = json.loads(raw, object_pairs_hook=_unique_keys)
     except (TypeError, ValueError) as exc:
         raise ProviderError("invalid_selection") from exc
     if not isinstance(value, dict) or set(value) != {"status", "fact_ids"}:
@@ -82,7 +93,7 @@ def answer_question(question, evidence):
         status, selected, mode = "insufficient", [], "local"
     else:
         try:
-            raw, model = select_json(prompt, selection_schema())
+            raw, model = select_json(prompt, selection_schema(evidence))
             status, selected = validate_selection(raw, evidence)
         except ProviderError as exc:
             # Fallback is deliberately not represented as a question-specific answer.

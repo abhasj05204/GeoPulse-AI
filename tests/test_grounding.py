@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from geopulse.genai.grounding import Evidence, Fact, answer_question, validate_selection
+from geopulse.genai.grounding import Evidence, Fact, answer_question, selection_schema, validate_selection
 from geopulse.genai.provider import ProviderError
 
 EVIDENCE = Evidence((Fact("risk.1", "/api/risks", "Known recurrence probability 80%."),
@@ -58,3 +58,11 @@ def test_provider_can_abstain(monkeypatch):
                         lambda *args: ('{"status":"insufficient","fact_ids":[]}', "test-model"))
     result = answer_question("Who inspected this cell?", EVIDENCE)
     assert result["status"] == "insufficient" and result["citations"] == []
+
+
+def test_schema_enumerates_only_current_evidence_ids():
+    schema = selection_schema(EVIDENCE)
+    assert schema["properties"]["fact_ids"]["items"]["enum"] == ["risk.1", "trend.1"]
+    assert schema["additionalProperties"] is False
+    with pytest.raises(ProviderError, match="invalid_selection"):
+        validate_selection('{"status":"insufficient","status":"answered","fact_ids":["risk.1"]}', EVIDENCE)
