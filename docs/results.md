@@ -1,4 +1,6 @@
-# Real-data experiment: NYC 311, January–June 2025
+# Historical experiment: NYC 311, January–June 2025
+
+> Historical protocol only. This experiment predates purged temporal splits, prospective cell eligibility and calibration. Do not use these numbers as current model performance.
 
 **Status: Completed successfully in GitHub Actions, including 10 Optuna trials.**
 
@@ -79,3 +81,7 @@ The artifact is tied to the exact workflow run and source revision. Re-run the w
 - The Brier score is reported, but probability calibration has not yet been optimized.
 - The NYC projection and complaint taxonomy are not portable to other cities without adaptation.
 - Recurrence is not defect severity; maintenance decisions require domain review.
+
+## Corrected Phase 4 benchmark
+
+The nine-month sampled NYC 311 run completed successfully using purged validation and sigmoid calibration: [workflow run](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47323650092), [reproducibility artifact](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47323650092/artifacts/15838396443). The selected Logistic Regression model obtained holdout average precision 0.5730, ROC-AUC 0.6803 and calibrated Brier score 0.2259 (raw Brier 0.2188). Calibration did not improve Brier score on that holdout. The Phase 5 benchmark uses the same saved panel; results must be read as a reused-holdout development comparison rather than independent validation.

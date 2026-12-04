@@ -8,6 +8,10 @@ Run locally with `uvicorn backend.main:app --reload`. Interactive OpenAPI docume
 | GET | `/api/model` | Model name, feature contract, decision threshold, and validation-derived risk bands |
 | GET | `/api/performance` | Chronological holdout and temporal CV evaluation, including prior baseline |
 | GET | `/api/explain` | Holdout permutation feature importance |
+| GET | `/api/explain/shap` | Approximate global SHAP on a bounded holdout sample |
+| POST | `/api/explain/prediction` | Local calibrated-probability SHAP contributions (same request as prediction) |
+| GET | `/api/evaluation/curves` | Holdout ROC, PR, calibration curves and operating confusion matrix |
+| GET | `/api/anomalies` | Latest cell-level Isolation Forest scores and flags |
 | GET | `/api/analytics/summary` | Processed panel and spatial-cell summary |
 | GET | `/api/analytics/trends` | Daily complaint counts from observed history (legacy labelled fallback) |
 | GET | `/api/risks` | Latest feature-only snapshot predictions, forecast dates and map coordinates |
@@ -25,3 +29,5 @@ Prediction request example (values are illustrative):
 Use the same grid size, projection, and feature pipeline as model training. Low/Medium/High labels are relative bands derived from temporal out-of-fold probabilities, not calibrated absolute risk or defect severity. A 503 response indicates a missing artifact, data panel, or external credential; 422 indicates invalid input.
 
 `/api/risks` requires the new inference snapshot and matching spatial metadata stored in the model. Old models must be retrained; the API returns 503 instead of silently serving outdated labelled rows. `as_of` is the feature date, `observed_through` is the last observation date, and `forecast_start`/`forecast_end` describe the actual inclusive prediction window. `/api/hotspots` uses geographic haversine distance by default and optionally accepts `crs` for a suitable metre-based projection.
+
+Advanced endpoints require Phase 5 model artifacts. A missing SHAP reference, anomaly detector, or diagnostic report returns 503. Local SHAP explains the calibrated probability, not engineering severity. Anomaly flags represent unusual activity relative to the development distribution, not confirmed incidents. The anomaly map uses the same validated snapshot and metadata as the risk map.
