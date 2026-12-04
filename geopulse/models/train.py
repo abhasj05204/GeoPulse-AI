@@ -25,6 +25,7 @@ from geopulse.config import ARTIFACTS
 from geopulse.features.panel import FEATURES
 from geopulse.models.calibration import SigmoidCalibratedClassifier
 from geopulse.models.thresholds import choose_thresholds
+from geopulse.models.spatial_validation import spatial_block_validation
 from geopulse.models.metrics import historical_frequency_probability, probability_metrics
 from geopulse.models.validation import chronological_holdout, temporal_cv_scores, temporal_oof_predictions
 
@@ -135,6 +136,7 @@ def train_models(
         **probability_metrics(yte, historical),
     }
     selected_probability_metrics = probability_metrics(yte, probability)
+    spatial_validation = spatial_block_validation(train, test)
 
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -182,6 +184,7 @@ def train_models(
         "metrics": reports,
         "selected_model_operating_metrics": operating,
         "selected_model_probability_metrics": selected_probability_metrics,
+        "spatial_validation": spatial_validation,
         "risk_thresholds": risk_thresholds,
     }
     (out / "evaluation.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
