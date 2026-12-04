@@ -1,0 +1,80 @@
+"""Headless browser smoke checks against a real, saved dataset; no deployment."""
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+OUT = Path("dashboard-preview")
+OUT.mkdir(exist_ok=True)
+
+
+def main():
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(args=["--enable-unsafe-swiftshader"])
+        page = browser.new_page(viewport={"width": 1440, "height": 1000}, device_scale_factor=1)
+        page.set_default_timeout(45000)
+        page.goto("http://127.0.0.1:8501", wait_until="domcontentloaded")
+        sidebar = page.get_by_test_id("stSidebar")
+        expect(sidebar.get_by_text("GEOSPATIAL INTELLIGENCE STUDIO")).to_be_visible()
+        sidebar.get_by_role("combobox").click()
+        page.get_by_role("option", name="USGS SOCAL", exact=True).click()
+
+        def visit(name, title, *, chart=False, screenshot=True):
+            sidebar.get_by_text(name, exact=True).click()
+            expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
+            if chart:
+                expect(page.get_by_test_id("stPlotlyChart").first).to_be_visible()
+            expect(page.get_by_test_id("stException")).to_have_count(0)
+            if screenshot:
+                page.screenshot(path=str(OUT / (name.lower().replace(" ", "-") + ".png")))
+            print(f"BROWSER_WORKSPACE_PASSED: {name}")
+
+        visit("Overview", "Geospatial intelligence", chart=True)
+        expect(page.get_by_text("Recorded events", exact=True)).to_be_visible()
+        visit("Dataset Explorer", "Understand your data")
+        expect(page.get_by_text("Dataset definition", exact=True)).to_be_visible()
+        visit("Spatial Intelligence", "Recurrence risk map", chart=True)
+        page.get_by_test_id("stSelectbox").filter(has_text="Map layer").get_by_role("combobox").click()
+        page.get_by_role("option", name="Probability-weighted density", exact=True).click()
+        expect(page.get_by_test_id("stPlotlyChart").first).to_be_visible()
+        page.screenshot(path=str(OUT / "risk-density.png"))
+        visit("Hotspot Detection", "Discover spatial clusters", screenshot=False)
+        page.locator('input[type="file"]').set_input_files({
+            "name": "synthetic-points.csv", "mimeType": "text/csv",
+            "buffer": b"latitude,longitude\n34.0,-117.0\n34.0001,-117.0001\n34.0002,-117.0002\n",
+        })
+        expect(page.get_by_role("button", name="Run DBSCAN")).to_be_visible()
+        page.get_by_role("button", name="Run DBSCAN").click()
+        expect(page.get_by_text("Noise points", exact=True)).to_be_visible()
+        expect(page.get_by_test_id("stPlotlyChart").first).to_be_visible()
+        page.screenshot(path=str(OUT / "hotspot-detection.png"))
+        visit("Risk Prediction", "Estimate recurrence", screenshot=False)
+        page.get_by_role("button", name="Estimate risk at coordinates").click()
+        expect(page.get_by_text("14-day recurrence", exact=True)).to_be_visible(timeout=120000)
+        expect(page.get_by_test_id("stPlotlyChart").first).to_be_visible()
+        page.screenshot(path=str(OUT / "risk-prediction.png"))
+        visit("Anomaly Detection", "Investigate unusual activity", chart=True)
+        visit("Temporal Analytics", "Understand recorded activity", chart=True)
+        visit("Model Lab", "Evaluate the models", chart=True)
+        expect(page.get_by_text("Holdout diagnostics", exact=True)).to_be_visible()
+        visit("Explainable AI", "Understand model behavior", chart=True)
+        visit("AI Analyst", "Ask GeoPulse", screenshot=False)
+        page.get_by_role("button", name="Ask GeoPulse", exact=True).click()
+        expect(page.get_by_text("Local evidence fallback, not a Gemini-generated answer.", exact=False)).to_be_visible(timeout=120000)
+        expect(page.get_by_text("Grounded response", exact=True)).to_be_visible()
+        page.screenshot(path=str(OUT / "ai-analyst.png"))
+        expect(page.get_by_test_id("stException")).to_have_count(0)
+
+        visit("Overview", "Geospatial intelligence", chart=True, screenshot=False)
+        page.set_viewport_size({"width": 390, "height": 844})
+        collapse = page.get_by_test_id("stSidebarCollapseButton")
+        if collapse.is_visible():
+            collapse.click()
+        expect(page.get_by_role("heading", name="Geospatial intelligence", exact=True)).to_be_visible()
+        page.screenshot(path=str(OUT / "overview-mobile.png"))
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 4")
+        print("BROWSER_MOBILE_LAYOUT_PASSED")
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()
