@@ -10,6 +10,7 @@ from backend.cache import ArtifactCache
 from backend.core import _paths
 from backend.services.artifacts import read_json
 from backend.services.models import _predictor
+from backend.services.integrity import verify_managed_file
 from geopulse.spatial.projection import cell_centers
 
 snapshot_cache = ArtifactCache(4)
@@ -50,6 +51,7 @@ def _spatial_snapshot():
         predictor = _predictor()
         if predictor.spatial_metadata != metadata:
             raise ValueError("Model and spatial snapshot metadata do not match")
+        verify_managed_file(snapshot_path)
         digest, latest = snapshot_cache.get(snapshot_path, _read_snapshot)
         if digest != metadata["snapshot_sha256"]:
             raise ValueError("Inference snapshot fingerprint does not match")

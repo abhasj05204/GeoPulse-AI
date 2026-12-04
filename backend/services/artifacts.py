@@ -5,6 +5,7 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.cache import ArtifactCache
+from backend.services.integrity import verify_managed_file
 
 json_cache = ArtifactCache(24)
 csv_cache = ArtifactCache(8)
@@ -20,6 +21,7 @@ def _json(path):
 
 
 def read_json(path):
+    verify_managed_file(path)
     try:
         return json_cache.get(path, _json)
     except (OSError, ValueError, RuntimeError) as exc:
@@ -31,6 +33,7 @@ def _csv(path):
 
 
 def read_panel(path, required=()):
+    verify_managed_file(path)
     try:
         frame = csv_cache.get(path, _csv)
         if frame.empty or not set(required).issubset(frame):

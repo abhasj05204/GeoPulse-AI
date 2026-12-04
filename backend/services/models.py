@@ -5,6 +5,7 @@ from fastapi import HTTPException
 
 from backend.cache import ArtifactCache
 from backend.core import _dataset, _paths
+from backend.services.integrity import verify_managed_file
 from geopulse.models.inference import RecurrencePredictor
 
 logger = logging.getLogger("geopulse.api")
@@ -13,6 +14,7 @@ model_cache = ArtifactCache(capacity=4)
 
 def _predictor():
     path = _paths().model
+    verify_managed_file(path)
     try:
         # Only server-managed model files may be loaded; joblib is not an upload format.
         predictor = model_cache.get(path, RecurrencePredictor)
