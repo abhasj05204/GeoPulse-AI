@@ -6,7 +6,10 @@ from sklearn.utils.validation import check_is_fitted
 
 
 def _logits(probabilities):
-    p = np.clip(np.asarray(probabilities, dtype=float), 1e-6, 1 - 1e-6)
+    p = np.asarray(probabilities, dtype=float)
+    if p.ndim != 1 or not np.isfinite(p).all() or np.any((p < 0) | (p > 1)):
+        raise ValueError("Calibration probabilities must be finite values in [0, 1]")
+    p = np.clip(p, 1e-6, 1 - 1e-6)
     return np.log(p / (1 - p)).reshape(-1, 1)
 
 
@@ -25,7 +28,7 @@ class SigmoidCalibratedClassifier(ClassifierMixin, BaseEstimator):
 
     def calibrate(self, labels, probabilities):
         check_is_fitted(self, "estimator_")
-        if len(np.unique(labels)) != 2:
+        if not np.array_equal(np.unique(labels), [0, 1]):
             raise ValueError("Calibration requires both target classes")
         self.calibrator_ = LogisticRegression(random_state=42).fit(_logits(probabilities), labels)
         return self

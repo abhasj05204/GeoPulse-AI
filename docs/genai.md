@@ -56,7 +56,7 @@ Set `GEMINI_API_KEY` server-side and optionally `GEMINI_MODEL=gemini-3.8-flash`.
 
 The request is stateless, with no tool use, redirects, automatic retries or conversation history. It uses a 5-second connect and 45-second read timeout, a 1,024 output-token request budget and a two-call concurrent provider limit per process. Missing key, invalid model configuration, busy provider slots, quota, timeout, malformed responses and provider errors produce a clearly labelled local evidence fallback, not an asserted answer. No raw provider error, credential or generated prose is returned. Insufficient evidence is distinct from fallback. The context is capped at 36 facts and 16,000 UTF-8 bytes before prompt framing, with at most six selected IDs.
 
-The current limit is not a distributed rate limiter or a billing cap. Before a publicly accessible deployment, add suitable request/authentication and provider spending controls. Gemini availability and supported model IDs may change.
+The transport also enforces process-local rolling attempt limits (defaults: 10/minute and 100/24 hours; configure GEMINI_REQUESTS_PER_MINUTE and GEMINI_REQUESTS_PER_DAY). Zero disables paid attempts. Failed attempts count. These limits are not distributed or persistent across restarts and are not a billing cap. Before a publicly accessible deployment, add suitable request/authentication and provider spending controls. Gemini availability and supported model IDs may change.
 
 ## Verification
 

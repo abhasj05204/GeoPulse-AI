@@ -25,3 +25,9 @@ def test_body_limit_rejects_streaming_body_without_content_length():
 def test_small_body_still_reaches_request_validation():
     response = TestClient(app).post("/api/ai/ask", json={"question": ""})
     assert response.status_code == 422
+
+
+def test_negative_or_conflicting_content_length_rejected():
+    client = TestClient(app)
+    assert client.post("/api/ai/ask", content=b"{}", headers={"Content-Length": "-1"}).status_code == 400
+    assert client.post("/api/ai/ask", content=b"{}", headers=[("Content-Length", "2"), ("Content-Length", "3")]).status_code == 400

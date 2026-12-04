@@ -2,6 +2,8 @@
 import argparse
 import hashlib
 from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pandas as pd
 
@@ -9,7 +11,8 @@ from geopulse.data.chicago311 import download_chicago311
 from geopulse.data.usgs import download_usgs_socal
 from geopulse.data.adapters import select_categories
 from geopulse.data.profile_loader import resolve_profile
-from geopulse.data.storage import dataset_paths
+from geopulse.data.storage import DatasetPaths, dataset_paths
+from geopulse.data.publication import publish_dataset
 from geopulse.data.nyc311 import (
     download_nyc311,
     filter_infrastructure_complaints,
@@ -68,6 +71,18 @@ def main():
             date.fromisoformat(args.start), date.fromisoformat(args.end),
             None if args.full else args.limit, seed=args.seed,
         )
+    # Do expensive work away from the currently served dataset.
+    with TemporaryDirectory(prefix="geopulse-training-") as folder:
+        root = Path(folder)
+        staged = DatasetPaths(paths.raw, root / "processed", root / "artifacts",
+                              root / "artifacts" / "recurrence_model.joblib")
+        staged.processed.mkdir()
+        staged.artifacts.mkdir()
+        _train_into(args, profile, staged, crs, bounds, path)
+        publish_dataset(staged, paths, profile.dataset_id)
+
+
+def _train_into(args, profile, paths, crs, bounds, path):
     clean, audit = inspect_source(path, profile)
     audit_path = paths.processed / "source_audit.json"
     write_audit(audit, audit_path)

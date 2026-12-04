@@ -112,3 +112,7 @@ Ask questions about dataset-specific risk zones, recorded trends, model evaluati
 ### GeoPulse Intelligence Studio
 
 The redesigned Streamlit dashboard provides ten dedicated workspaces, a dark glassmorphism theme, dataset-aware navigation, MapLibre risk and anomaly maps, CSV/Point GeoJSON clustering, coordinate predictions, temporal filters, ML diagnostics and grounded AI explanations. See [dashboard usage and interpretation](docs/dashboard.md). The active view is rendered on demand; the backend remains the source of analytical results.
+
+### Quality and release checks
+
+Development checks now include branch-aware coverage, dependency and static security scans, and a real-data retraining/API/Chromium regression workflow. Install `pip install -e ".[dev]"` before running tests. Newly trained CLI bundles include a generation manifest and file hashes; the API rejects incomplete or inconsistent publications. See [quality assurance and release checks](docs/quality.md).

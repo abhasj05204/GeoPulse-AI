@@ -102,7 +102,15 @@ def build_feature_panel(
 def label_panel(history: pd.DataFrame, horizon_days: int = 30) -> pd.DataFrame:
     if horizon_days <= 0:
         raise ValueError("Prediction horizon must be positive")
-    panel = history.copy()
+    required = set(CELL_KEYS + ["created_date", "count", *FEATURES])
+    if not required.issubset(history):
+        raise ValueError("Incomplete history columns")
+    panel = history.sort_values(CELL_KEYS + ["created_date"]).reset_index(drop=True).copy()
+    if panel.duplicated(CELL_KEYS + ["created_date"]).any():
+        raise ValueError("History contains duplicate cell-day keys")
+    gaps = panel.groupby(CELL_KEYS)["created_date"].diff().dropna()
+    if not gaps.eq(pd.Timedelta(days=1)).all():
+        raise ValueError("History must contain consecutive calendar days per cell")
     future = panel.groupby(CELL_KEYS, sort=False)["count"].transform(
         lambda s: s.shift(-1).iloc[::-1].rolling(horizon_days, min_periods=1).sum().iloc[::-1]
     )

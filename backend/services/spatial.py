@@ -10,6 +10,7 @@ from backend.cache import ArtifactCache
 from backend.core import _paths
 from backend.services.artifacts import read_json
 from backend.services.models import _predictor
+from backend.services.integrity import verify_managed_file
 from geopulse.spatial.projection import cell_centers
 
 snapshot_cache = ArtifactCache(4)
@@ -50,6 +51,7 @@ def _spatial_snapshot():
         predictor = _predictor()
         if predictor.spatial_metadata != metadata:
             raise ValueError("Model and spatial snapshot metadata do not match")
+        verify_managed_file(snapshot_path)
         digest, latest = snapshot_cache.get(snapshot_path, _read_snapshot)
         if digest != metadata["snapshot_sha256"]:
             raise ValueError("Inference snapshot fingerprint does not match")
@@ -67,8 +69,15 @@ def _spatial_snapshot():
         horizon_days = int(metadata["horizon_days"])
         if horizon_days <= 0 or as_of != pd.Timestamp(metadata["observed_through"]) + pd.Timedelta(days=1):
             raise ValueError("Invalid inference date or horizon metadata")
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError) as exc:
-        raise HTTPException(503, f"Invalid spatial artifacts: {exc}; rerun training") from exc
+    except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as exc:
+        # Never expose filesystem paths or arbitrary malformed artifact values.
+        detail = "Invalid spatial artifacts; rerun training"
+        if isinstance(exc, ValueError) and str(exc) in {
+            "Model and spatial snapshot metadata do not match",
+            "Inference snapshot fingerprint does not match",
+        }:
+            detail = str(exc)
+        raise HTTPException(503, detail) from exc
 
     return predictor, latest, metadata, lon, lat, as_of, horizon_days
 

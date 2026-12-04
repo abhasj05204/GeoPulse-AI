@@ -18,16 +18,26 @@ class BodyLimitMiddleware:
             response = JSONResponse({"detail": "Request body exceeds size limit"}, status_code=413)
             await response(scope, receive, send)
 
+        lengths = []
         for key, value in scope.get("headers", []):
             if key.lower() == b"content-length":
                 try:
-                    if int(value) > self.max_bytes:
+                    length = int(value)
+                    if length < 0:
+                        raise ValueError("Negative body length")
+                    lengths.append(length)
+                    if length > self.max_bytes:
                         await reject()
                         return
                 except ValueError:
                     response = JSONResponse({"detail": "Invalid Content-Length"}, status_code=400)
                     await response(scope, receive, send)
                     return
+
+        if len(set(lengths)) > 1:
+            response = JSONResponse({"detail": "Conflicting Content-Length"}, status_code=400)
+            await response(scope, receive, send)
+            return
 
         body = bytearray()
         while True:

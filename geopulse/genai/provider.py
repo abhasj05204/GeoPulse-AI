@@ -5,6 +5,8 @@ from threading import BoundedSemaphore
 
 import requests
 
+from geopulse.genai.budget import reserve_provider_request
+
 MODEL_DEFAULT = "gemini-3.8-flash"
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
 _slots = BoundedSemaphore(2)
@@ -55,6 +57,12 @@ def select_json(prompt, schema):
     if not _slots.acquire(blocking=False):
         raise ProviderError("busy")
     try:
+        try:
+            allowed = reserve_provider_request()
+        except ValueError as exc:
+            raise ProviderError("invalid_budget_config") from exc
+        if not allowed:
+            raise ProviderError("local_budget_exhausted")
         # No tools, no history, no automatic retries or redirect of credentials.
         response = requests.post(
             ENDPOINT,

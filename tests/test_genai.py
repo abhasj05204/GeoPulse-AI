@@ -6,6 +6,11 @@ import requests
 from geopulse.genai.provider import ProviderError, select_json
 
 
+@pytest.fixture(autouse=True)
+def independent_provider_budget(monkeypatch):
+    monkeypatch.setattr("geopulse.genai.provider.reserve_provider_request", lambda: True)
+
+
 class Response:
     def __init__(self, status=200, document=None):
         self.status_code = status
