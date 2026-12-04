@@ -6,7 +6,8 @@ from sklearn.metrics import precision_recall_curve
 def choose_thresholds(labels, probabilities) -> tuple[float, dict]:
     labels = np.asarray(labels)
     p = np.asarray(probabilities, dtype=float)
-    if len(labels) != len(p) or len(np.unique(labels)) != 2:
+    if (labels.ndim != 1 or p.ndim != 1 or len(labels) != len(p)
+            or not np.array_equal(np.unique(labels), [0, 1])):
         raise ValueError("Threshold selection requires aligned binary labels")
     if not np.isfinite(p).all() or np.any((p < 0) | (p > 1)):
         raise ValueError("Probabilities must be finite and between zero and one")
