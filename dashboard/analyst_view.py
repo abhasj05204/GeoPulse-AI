@@ -19,7 +19,7 @@ PROMPTS = {
 
 
 def render_analyst(dataset_id, get, post):
-    st.subheader("GeoPulse AI analyst")
+    st.subheader("Evidence-grounded analyst")
     st.caption("Historical evidence only. Gemini selects relevant facts; the server renders them with source references.")
     try:
         status = get("/api/ai/status")
@@ -77,7 +77,9 @@ def render_analyst(dataset_id, get, post):
     else:
         st.caption("Gemini evidence selection · " + str(answer.get("provider_model")))
     # Plain text: do not interpret evidence values as Markdown, links or HTML.
-    st.text(answer["summary"])
+    with st.container(border=True):
+        st.caption("Grounded response")
+        st.text(answer["summary"])
     with st.expander("Source references and evidence"):
         for citation in answer["citations"]:
             st.text(f"[{citation['id']}] {citation['source']} — {citation['text']}")
