@@ -4,6 +4,8 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from dashboard.theme import chart, PALETTE
+
 
 def evaluation_charts(report):
     specs = [
@@ -34,20 +36,19 @@ def evaluation_charts(report):
                           yaxis_title=y.replace("_", " "))
         fig.update_xaxes(range=[0, 1])
         fig.update_yaxes(range=[0, 1])
-        st.plotly_chart(fig, use_container_width=True, key=f"diagnostic_{key}")
+        chart(fig, f"diagnostic_{key}")
 
     fig = px.imshow(report["confusion_matrix"], text_auto=True,
                     x=["Predicted no", "Predicted yes"], y=["Actual no", "Actual yes"],
                     color_continuous_scale="Blues", title="Confusion matrix at operating threshold")
-    st.plotly_chart(fig, use_container_width=True, key="diagnostic_confusion")
+    chart(fig, "diagnostic_confusion", height=340)
     st.caption(report["curve_note"])
 
 
 def shap_global_chart(report):
     frame = pd.DataFrame(report["features"]).sort_values("mean_abs_shap")
-    st.plotly_chart(px.bar(frame, x="mean_abs_shap", y="feature", orientation="h",
-                           title="Mean absolute SHAP contribution"),
-                    use_container_width=True, key="global_shap")
+    chart(px.bar(frame, x="mean_abs_shap", y="feature", orientation="h",
+                 color_discrete_sequence=PALETTE, title="Mean absolute SHAP contribution"), "global_shap")
     st.caption(f"Holdout sample: {report['sample_rows']} · reference: {report['reference_rows']} development rows.")
     st.caption(report["limitations"])
 
@@ -60,7 +61,7 @@ def shap_local_chart(report, *, key="local_shap"):
         f"Explained probability: {report['predicted_probability']:.1%}"
     )
     fig = px.bar(frame, x="shap_value", y="feature", color="direction",
-                 orientation="h", hover_data=["value"],
+                 orientation="h", hover_data=["value"], color_discrete_map={"Increases": "#ff758c", "Decreases": "#55d8ed"},
                  title="Feature contributions to calibrated probability")
-    st.plotly_chart(fig, use_container_width=True, key="local_shap")
+    chart(fig, key)
     st.caption(report["limitations"])
