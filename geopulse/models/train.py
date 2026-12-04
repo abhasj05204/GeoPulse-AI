@@ -24,6 +24,7 @@ from geopulse.config import ARTIFACTS
 from geopulse.features.panel import FEATURES
 from geopulse.models.anomaly import fit_anomaly_detector, anomaly_summary
 from geopulse.models.explanations import explanation_background, global_explanation
+from geopulse.models.diagnostics import evaluation_diagnostics
 from geopulse.models.calibration import SigmoidCalibratedClassifier
 from geopulse.models.thresholds import choose_thresholds
 from geopulse.models.spatial_validation import spatial_block_validation
@@ -161,6 +162,8 @@ def train_models(
         (out / "shap_importance.json").write_text(json.dumps(shap_report, indent=2), encoding="utf-8")
     elif (out / "shap_importance.json").exists():
         (out / "shap_importance.json").unlink()
+    diagnostics = evaluation_diagnostics(yte, raw_probability, probability, decision_threshold)
+    (out / "evaluation_curves.json").write_text(json.dumps(diagnostics, indent=2), encoding="utf-8")
     joblib.dump({
         "model": selected,
         "anomaly_detector": anomaly,
