@@ -4,12 +4,13 @@ import os
 import time
 from uuid import uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from backend.core import _dataset, _dataset_ids
 from backend.middleware import BodyLimitMiddleware
+from backend.services.integrity import publication_signature
 from backend.routes import analyst, analytics, catalog, models, spatial
 
 logging.basicConfig(
@@ -59,7 +60,16 @@ async def request_logging(request: Request, call_next):
         if selected is None:
             response = JSONResponse(status_code=404, content={"detail": "Unknown dataset"})
         else:
+            # Health, catalog and independent clustering do not depend on a published bundle.
+            guarded = request.url.path.startswith("/api/") and request.url.path not in {
+                "/api/health", "/api/datasets", "/api/hotspots", "/api/ai/status", "/api/ai/summary",
+            }
+            signature = publication_signature() if guarded else None
             response = await call_next(request)
+            if guarded and publication_signature() != signature:
+                response = JSONResponse(status_code=503, content={"detail": "Dataset changed; retry"})
+    except HTTPException as exc:
+        response = JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
     except Exception:
         logger.error("request_failed request_id=%s method=%s dataset=%s",
                      request_id, request.method, selected)
