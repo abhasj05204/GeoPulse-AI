@@ -50,12 +50,18 @@ with tabs[0]:
         )
         st.dataframe(pd.DataFrame(report["metrics"]).T, use_container_width=True)
         base, threshold, holdout = st.columns(3)
-        base.metric("Prior baseline PR-AUC", f"{report['baseline']['pr_auc']:.3f}")
+        baseline_ap = report["baseline"]["pr_auc"]
+        base.metric("Prior baseline PR-AUC", f"{baseline_ap:.3f}" if baseline_ap is not None else "N/A")
         threshold.metric("Chosen operating threshold", f"{model['decision_threshold']:.3f}")
-        holdout.metric(
-            "Selected model holdout PR-AUC",
-            f"{report['metrics'][report['best_model']]['pr_auc']:.3f}",
-        )
+        selected_metrics = report.get("selected_model_probability_metrics", report["metrics"][report["best_model"]])
+        selected_ap = selected_metrics["pr_auc"]
+        holdout.metric("Selected model holdout PR-AUC", f"{selected_ap:.3f}" if selected_ap is not None else "N/A")
+        calibration = report.get("calibration")
+        if calibration:
+            st.caption(
+                f"Holdout Brier score: raw {calibration['raw_holdout_brier']:.3f} · "
+                f"calibrated {calibration['calibrated_holdout_brier']:.3f}"
+            )
         st.caption("Low/Medium/High are relative bands from temporal out-of-fold probabilities, not absolute severity levels.")
         trends = get("/api/analytics/trends")
         trend = pd.DataFrame(trends["daily"])

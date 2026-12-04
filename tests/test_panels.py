@@ -51,3 +51,11 @@ def test_explicit_observation_window_preserves_zero_event_days():
 def test_reject_observation_window_that_truncates_input():
     with pytest.raises(ValueError, match="contain"):
         build_panels(sample_events(), 1000, 3, observation_end="2025-01-09")
+
+
+def test_training_population_does_not_use_future_cell_discovery():
+    training, history, latest = build_panels(sample_events(), 1000, 3)
+    assert training.loc[training.cx == 585, "created_date"].min() == pd.Timestamp("2025-01-02")
+    assert training.loc[training.cx == 586, "created_date"].min() == pd.Timestamp("2025-01-03")
+    assert len(history) == 20
+    assert len(latest) == 2
