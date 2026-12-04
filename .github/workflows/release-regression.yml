@@ -1,10 +1,12 @@
 name: Real dataset release regression
 on:
   push:
-    branches: [feat/phase-10-quality]
+    branches: [feat/phase-10-quality, feat/final-release-check]
     paths:
       - '.github/workflows/release-regression.yml'
       - 'scripts/smoke_concurrency.py'
+      - 'scripts/smoke_dashboard_browser.py'
+      - 'scripts/smoke_dashboard_interactions.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -51,6 +53,7 @@ jobs:
             curl --fail --retry 30 --retry-connrefused --retry-delay 2 "$url"
           done
       - run: python scripts/smoke_dashboard_browser.py
+      - run: python scripts/smoke_dashboard_interactions.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -58,6 +61,56 @@ jobs:
           path: |
             qa-bundle/artifacts/usgs_socal/
             qa-bundle/data/processed/usgs_socal/
+            dashboard-preview/
+            api.log
+            dashboard.log
+          if-no-files-found: warn
+  nyc-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      GEOPULSE_STORAGE_DIR: qa-nyc
+      GEOPULSE_API_URL: http://127.0.0.1:8000
+      GEOPULSE_BROWSER_DATASET: nyc311
+      GEMINI_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install --upgrade "setuptools>=84.1.0"
+      - run: pip install -e . playwright
+      - uses: actions/download-artifact@v4
+        with:
+          name: geopulse-real-data-training-artifacts
+          run-id: 47323650092
+          github-token: ${{ github.token }}
+          path: qa-nyc
+      - uses: actions/download-artifact@v4
+        with:
+          name: geopulse-phase5-benchmark
+          run-id: 47386002164
+          github-token: ${{ github.token }}
+          path: qa-nyc/artifacts
+      - run: python -m playwright install --with-deps chromium
+      - name: Start NYC reference services
+        run: |
+          uvicorn backend.main:app --host 127.0.0.1 --port 8000 > api.log 2>&1 &
+          streamlit run dashboard/app.py --server.address 127.0.0.1 --server.port 8501 > dashboard.log 2>&1 &
+          for url in http://127.0.0.1:8000/api/ready http://127.0.0.1:8501/_stcore/health; do
+            curl --fail --retry 30 --retry-connrefused --retry-delay 2 "$url"
+          done
+      - run: python scripts/smoke_dashboard_browser.py
+      - run: python scripts/smoke_dashboard_interactions.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nyc-dashboard-release-evidence
+          path: |
             dashboard-preview/
             api.log
             dashboard.log
