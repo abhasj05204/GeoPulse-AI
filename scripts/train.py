@@ -92,11 +92,11 @@ def main():
     write_audit(metadata, DATA_PROCESSED / "spatial_metadata.json")
 
     tuned = (
-        optimize_hist_gradient_boosting(panel, args.trials)["best_params"]
+        optimize_hist_gradient_boosting(panel, args.trials, horizon_days=args.horizon_days)["best_params"]
         if args.tune
         else None
     )
-    print(train_models(panel, tuned_params=tuned, spatial_metadata=metadata))
+    print(train_models(panel, tuned_params=tuned, spatial_metadata=metadata, horizon_days=args.horizon_days))
 
 
 if __name__ == "__main__":

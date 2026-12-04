@@ -8,20 +8,17 @@ from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 
 from geopulse.config import ARTIFACTS
-from geopulse.models.validation import temporal_cv_scores
+from geopulse.models.validation import chronological_holdout, temporal_cv_scores
 
 
 def optimize_hist_gradient_boosting(
-    panel, n_trials: int = 15, output_dir: str | Path = ARTIFACTS
+    panel, n_trials: int = 15, output_dir: str | Path = ARTIFACTS,
+    *, horizon_days: int = 30,
 ) -> dict:
     if n_trials < 1:
         raise ValueError("n_trials must be positive")
 
-    dates = panel.created_date
-    cutoff = dates.quantile(0.8)
-    training = panel[dates < cutoff].copy()
-    if training.empty or training.target.nunique() < 2:
-        raise ValueError("Insufficient training data for optimization")
+    training, _, cutoff, purged = chronological_holdout(panel, horizon_days)
 
     def objective(trial: optuna.Trial) -> float:
         params = {
@@ -39,16 +36,21 @@ def optimize_hist_gradient_boosting(
                 ("model", HistGradientBoostingClassifier(**params)),
             ]
         )
-        scores = temporal_cv_scores(estimator, training, n_splits=3)
-        return sum(scores) / len(scores) if scores else 0.0
+        scores = temporal_cv_scores(estimator, training, n_splits=3, horizon_days=horizon_days)
+        if not scores:
+            raise ValueError("Insufficient history for purged tuning folds")
+        return sum(scores) / len(scores)
 
-    study = optuna.create_study(direction="maximize")
+    study = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=42))
     study.optimize(objective, n_trials=n_trials, n_jobs=1)
 
     result = {
         "best_params": {**study.best_params, "random_state": 42},
         "best_cv_pr_auc": float(study.best_value),
         "trials": n_trials,
+        "horizon_days": horizon_days,
+        "temporal_cutoff": str(cutoff),
+        "purged_rows": purged,
     }
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)

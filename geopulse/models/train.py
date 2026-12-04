@@ -24,7 +24,7 @@ from sklearn.preprocessing import StandardScaler
 
 from geopulse.config import ARTIFACTS
 from geopulse.features.panel import FEATURES
-from geopulse.models.validation import temporal_cv_scores, temporal_oof_predictions
+from geopulse.models.validation import chronological_holdout, temporal_cv_scores, temporal_oof_predictions
 
 
 def train_models(
@@ -32,13 +32,11 @@ def train_models(
     output_dir: str | Path = ARTIFACTS,
     tuned_params: dict | None = None,
     spatial_metadata: dict | None = None,
+    horizon_days: int = 30,
 ) -> dict:
-    dates = pd.to_datetime(panel.created_date)
-    cutoff = dates.quantile(0.8)
-    train = panel[dates < cutoff]
-    test = panel[dates >= cutoff]
-    if train.empty or test.empty or train.target.nunique() < 2:
-        raise ValueError("Insufficient temporal data or target classes")
+    if spatial_metadata is not None and spatial_metadata["horizon_days"] != horizon_days:
+        raise ValueError("Training horizon does not match spatial metadata")
+    train, test, cutoff, purged = chronological_holdout(panel, horizon_days)
 
     Xtr, ytr = train[FEATURES], train.target.astype(int)
     Xte, yte = test[FEATURES], test.target.astype(int)
@@ -69,7 +67,7 @@ def train_models(
 
     reports = {}
     for name, model in candidates.items():
-        cv = temporal_cv_scores(model, train, n_splits=3)
+        cv = temporal_cv_scores(model, train, n_splits=3, horizon_days=horizon_days)
         model.fit(Xtr, ytr)
         prob = model.predict_proba(Xte)[:, 1]
         pred = prob >= 0.5
@@ -94,7 +92,7 @@ def train_models(
     # Model selection and operating thresholds use training-period folds.
     best = max(valid_models, key=lambda name: reports[name]["cv_pr_auc_mean"])
     selected = candidates[best]
-    oof_y, oof_prob = temporal_oof_predictions(selected, train, n_splits=3)
+    oof_y, oof_prob = temporal_oof_predictions(selected, train, n_splits=3, horizon_days=horizon_days)
     if len(oof_y) == 0:
         raise ValueError("No out-of-fold predictions available for threshold selection")
 
@@ -135,6 +133,7 @@ def train_models(
         "feature_columns": FEATURES,
         "spatial_metadata": spatial_metadata,
         "cutoff": str(cutoff),
+        "horizon_days": horizon_days,
         "decision_threshold": decision_threshold,
         "risk_thresholds": risk_thresholds,
     }, out / "recurrence_model.joblib")
@@ -161,6 +160,10 @@ def train_models(
         "spatial_metadata": spatial_metadata,
         "selection_metric": "mean temporal cross-validation PR-AUC",
         "temporal_cutoff": str(cutoff),
+        "horizon_days": horizon_days,
+        "purged_rows": purged,
+        "train_end": str(train.created_date.max()),
+        "test_start": str(test.created_date.min()),
         "train_rows": len(train),
         "test_rows": len(test),
         "baseline": baseline,

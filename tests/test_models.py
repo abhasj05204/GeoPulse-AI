@@ -12,10 +12,12 @@ def test_train_save_and_infer(tmp_path):
     rng=np.random.default_rng(42)
     for name in FEATURES: frame[name]=rng.normal(size=n)
     frame["count_30d"]=frame["target"]*5+rng.normal(size=n)
-    report=train_models(frame,output_dir=tmp_path)
+    report=train_models(frame,output_dir=tmp_path,horizon_days=5)
     assert report["best_model"] in {"logistic_regression","random_forest","hist_gradient_boosting"}
     assert report["selection_metric"]=="mean temporal cross-validation PR-AUC"
     assert report["baseline"]["pr_auc"]>=0
+    assert report["purged_rows"] == 5
+    assert pd.Timestamp(report["train_end"]) + pd.Timedelta(days=5) < pd.Timestamp(report["test_start"])
     artifact=joblib.load(tmp_path/"recurrence_model.joblib")
     assert artifact["risk_thresholds"]["high"]>artifact["risk_thresholds"]["medium"]
     assert (tmp_path/"evaluation.json").exists() and (tmp_path/"feature_importance.json").exists()
