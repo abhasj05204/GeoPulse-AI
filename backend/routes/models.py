@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException
 
 from backend.core import _dataset, _paths
-from backend.schemas import PredictionRequest
+from backend.schemas import ManualPredictionResponse, PredictionRequest
 from backend.services.artifacts import read_json
 from backend.services.models import _predictor, validate_features
 
@@ -70,7 +70,7 @@ def explain_prediction(payload: PredictionRequest):
         raise HTTPException(422, str(exc)) from exc
 
 
-@router.post("/api/predict")
+@router.post("/api/predict", response_model=ManualPredictionResponse, response_model_exclude_none=True)
 def predict(payload: PredictionRequest):
     try:
         predictor = _predictor()

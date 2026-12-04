@@ -93,3 +93,8 @@ class DatasetEntry(BaseModel):
 
 class DatasetCatalog(BaseModel):
     datasets: list[DatasetEntry]
+
+
+class ManualPredictionResponse(PredictionResult):
+    dataset_id: str
+    horizon_days: int | None = None
