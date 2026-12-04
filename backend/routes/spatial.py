@@ -1,4 +1,6 @@
-from fastapi import APIRouter, HTTPException
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, HTTPException, Query
 
 from backend.core import _dataset
 from backend.schemas import HotspotRequest, LocationPredictionRequest, LocationPredictionResponse
@@ -9,7 +11,11 @@ from geopulse.spatial.hotspots import detect_hotspots
 router = APIRouter(tags=["Spatial intelligence"])
 
 @router.get("/api/risks")
-def latest_risks():
+def latest_risks(
+    risk_level: Literal["Low", "Medium", "High"] | None = None,
+    limit: Annotated[int | None, Query(ge=1, le=10000)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
     import pandas as pd
 
     predictor, latest, metadata, lon, lat, as_of, horizon_days = _spatial_snapshot()
@@ -22,7 +28,16 @@ def latest_risks():
          "longitude": float(lo), **pred}
         for (_, row), la, lo, pred in zip(latest.iterrows(), lat, lon, predictions)
     ]
+    total = len(cells)
+    if risk_level is not None:
+        cells = [cell for cell in cells if cell["risk_level"] == risk_level]
+    cells.sort(key=lambda cell: (-cell["recurrence_probability"], cell["cx"], cell["cy"]))
+    matched = len(cells)
+    cells = cells[offset:offset + limit] if limit is not None else cells[offset:]
     return {
+        "total_cells": total,
+        "matched_cells": matched,
+        "returned_cells": len(cells),
         "dataset_id": _dataset.get(),
         "event_name": metadata.get("event_name", "infrastructure service request"),
         "as_of": metadata["as_of"],

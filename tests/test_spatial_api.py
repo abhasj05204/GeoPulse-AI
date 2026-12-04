@@ -97,3 +97,16 @@ def test_hotspot_api_rejects_out_of_range_coordinates():
         "points": [{"latitude": 91, "longitude": 75}, {"latitude": 22, "longitude": 75}],
     })
     assert response.status_code == 422
+
+
+def test_risk_pagination_and_filter(spatial_artifacts):
+    client = TestClient(api.app)
+    response = client.get("/api/risks?risk_level=High&limit=1")
+    assert response.status_code == 200
+    assert response.json()["total_cells"] == 1
+    assert response.json()["returned_cells"] == 1
+    response = client.get("/api/risks?risk_level=Low")
+    assert response.json()["matched_cells"] == 0
+    assert response.json()["cells"] == []
+    assert client.get("/api/risks?limit=0").status_code == 422
+    assert client.get("/api/risks?offset=1").json()["cells"] == []
