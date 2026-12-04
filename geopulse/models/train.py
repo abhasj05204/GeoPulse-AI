@@ -23,6 +23,7 @@ from xgboost import XGBClassifier
 from geopulse.config import ARTIFACTS
 from geopulse.features.panel import FEATURES
 from geopulse.models.anomaly import fit_anomaly_detector, anomaly_summary
+from geopulse.models.explanations import explanation_background, global_explanation
 from geopulse.models.calibration import SigmoidCalibratedClassifier
 from geopulse.models.thresholds import choose_thresholds
 from geopulse.models.spatial_validation import spatial_block_validation
@@ -39,6 +40,7 @@ def train_models(
     spatial_metadata: dict | None = None,
     horizon_days: int = 30,
     rf_params: dict | None = None,
+    generate_shap: bool = True,
 ) -> dict:
     validate_model_panel(panel)
     if spatial_metadata is not None and spatial_metadata["horizon_days"] != horizon_days:
@@ -150,12 +152,19 @@ def train_models(
     spatial_validation = spatial_block_validation(train, test)
     anomaly = fit_anomaly_detector(train)
     anomaly_report = anomaly_summary(anomaly, test)
+    background = explanation_background(train) if generate_shap else None
+    shap_report = global_explanation(selected, background, test) if generate_shap else None
 
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
+    if shap_report is not None:
+        (out / "shap_importance.json").write_text(json.dumps(shap_report, indent=2), encoding="utf-8")
+    elif (out / "shap_importance.json").exists():
+        (out / "shap_importance.json").unlink()
     joblib.dump({
         "model": selected,
         "anomaly_detector": anomaly,
+        "explanation_background": background,
         "model_name": best,
         "feature_columns": FEATURES,
         "spatial_metadata": spatial_metadata,
