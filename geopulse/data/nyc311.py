@@ -1,6 +1,10 @@
 """Monthly-stratified NYC 311 Socrata ingestion and source validation."""
+import hashlib
+import json
 import os
-from datetime import date
+import random
+import time
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -19,69 +23,110 @@ DEFAULT_INFRA_TYPES = [
 ]
 
 
+SOURCE_COLUMNS = ["unique_key", "created_date", "complaint_type", "latitude", "longitude"]
+PAGE_SIZE = 10000
+
+
+def _request_rows(url: str, headers: dict, params: dict) -> list[dict]:
+    for attempt in range(4):
+        try:
+            response = requests.get(url, headers=headers, timeout=60, params=params)
+            response.raise_for_status()
+            rows = response.json()
+            if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+                raise ValueError("Unexpected Socrata response")
+            return rows
+        except (requests.ConnectionError, requests.Timeout):
+            if attempt == 3:
+                raise
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            if attempt == 3 or status not in {429, 500, 502, 503, 504}:
+                raise
+        time.sleep(2 ** attempt)
+    raise RuntimeError("Request retry loop exhausted")
+
+
 def download_nyc311(
-    output: str | Path, start: date, end: date, limit: int = 100000
+    output: str | Path, start: date, end: date, limit: int | None = 100000,
+    *, seed: int = 42,
 ) -> Path:
-    """Download a bounded sample spread across months and early/middle/late time slices."""
-    if start >= end or limit < 1:
+    """Acquire daily-stratified blocks, or all geocoded records when limit is None.
+
+    A bounded sample is not a census and cannot establish true absence of events.
+    """
+    if start >= end or (limit is not None and limit < 1):
         raise ValueError("Require start < end and a positive limit")
 
     base = os.getenv("NYC311_API_BASE", "https://data.cityofnewyork.us").rstrip("/")
     dataset = os.getenv("NYC311_DATASET_ID", "erm2-nwe9")
     token = os.getenv("SOCRATA_APP_TOKEN")
     headers = {"X-App-Token": token} if token else {}
-    first = pd.Timestamp(start).replace(day=1)
-    last = pd.Timestamp(end - pd.Timedelta(days=1)).replace(day=1)
-    months = pd.date_range(first, last, freq="MS")
-    budgets = [
-        limit // len(months) + (1 if i < limit % len(months) else 0)
-        for i in range(len(months))
-    ]
-
+    url = f"{base}/resource/{dataset}.json"
+    n_days = (end - start).days
+    rng = random.Random(seed)
     rows = []
-    for month, budget in zip(months, budgets):
+    strata = []
+
+    for i in range(n_days):
+        day = start + timedelta(days=i)
+        next_day = day + timedelta(days=1)
+        # Distribute small budgets over the entire interval, not just its start.
+        budget = None if limit is None else (
+            (i + 1) * limit // n_days - i * limit // n_days
+        )
         if budget == 0:
-            continue
-        month_start = max(start, month.date())
-        month_end = min(end, (month + pd.offsets.MonthBegin(1)).date())
-        if month_start >= month_end:
+            strata.append({"day": day.isoformat(), "requested": 0, "returned": 0})
             continue
 
-        begin = pd.Timestamp(month_start)
-        finish = pd.Timestamp(month_end)
-        samples = min(3, budget)
-        duration = finish - begin
-        for i in range(samples):
-            chunk = budget // samples + (1 if i < budget % samples else 0)
-            seg_start = begin + duration * i / samples
-            seg_end = begin + duration * (i + 1) / samples
-            start_text = seg_start.strftime("%Y-%m-%dT%H:%M:%S")
-            end_text = seg_end.strftime("%Y-%m-%dT%H:%M:%S")
-            where = (
-                f"created_date >= '{start_text}' AND created_date < '{end_text}' "
-                "AND latitude IS NOT NULL AND longitude IS NOT NULL"
-            )
-            response = requests.get(
-                f"{base}/resource/{dataset}.json",
-                headers=headers,
-                timeout=60,
-                params={
-                    "$select": "unique_key,created_date,complaint_type,latitude,longitude",
+        where = (
+            f"created_date >= '{day.isoformat()}T00:00:00' "
+            f"AND created_date < '{next_day.isoformat()}T00:00:00' "
+            "AND latitude IS NOT NULL AND longitude IS NOT NULL"
+        )
+        count_rows = _request_rows(url, headers, {"$select": "count(*) AS total", "$where": where})
+        total = int(count_rows[0]["total"])
+        size = total if budget is None else min(budget, total)
+        offset = 0 if size == total else rng.randint(0, total - size)
+        received = 0
+
+        while received < size:
+            page_size = min(PAGE_SIZE, size - received)
+            page = _request_rows(
+                url, headers,
+                {
+                    "$select": ",".join(SOURCE_COLUMNS),
                     "$where": where,
-                    "$limit": chunk,
-                    "$order": "created_date ASC",
+                    "$limit": page_size,
+                    "$offset": offset + received,
+                    "$order": "created_date ASC, unique_key ASC",
                 },
             )
-            response.raise_for_status()
-            rows.extend(response.json())
+            if len(page) != page_size:
+                raise RuntimeError(f"Source changed or returned an incomplete page for {day}")
+            rows.extend(page)
+            received += len(page)
+        strata.append({
+            "day": day.isoformat(), "source_rows": total, "requested": size,
+            "offset": offset, "returned": received,
+        })
 
-    frame = pd.DataFrame(rows)
-    if "unique_key" in frame:
-        frame = frame.drop_duplicates("unique_key")
-    frame = frame.head(limit)
+    frame = pd.DataFrame(rows, columns=SOURCE_COLUMNS)
+    keys = frame["unique_key"].astype("string").str.strip()
+    known = keys.notna() & keys.ne("")
+    frame = frame.loc[~(known & keys.duplicated())]
     path = Path(output)
     path.parent.mkdir(parents=True, exist_ok=True)
     frame.to_csv(path, index=False)
+    manifest = {
+        "source": url, "start_inclusive": start.isoformat(), "end_exclusive": end.isoformat(),
+        "acquired_at_utc": datetime.now(timezone.utc).isoformat(),
+        "sampling_method": "daily_random_block" if limit is not None else "full_geocoded",
+        "seed": seed, "requested_limit": limit, "downloaded_rows": len(rows),
+        "saved_rows": len(frame), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "strata": strata,
+    }
+    path.with_suffix(".manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return path
 
 
