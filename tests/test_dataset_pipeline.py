@@ -65,6 +65,13 @@ def test_custom_dataset_training_and_api_isolation(tmp_path, monkeypatch):
     predicted = client.post("/api/predict?dataset=indore", json={"features": sample["features"]})
     assert predicted.status_code == 200
     assert predicted.json()["dataset_id"] == "indore"
+    location = client.post("/api/predict/location?dataset=indore", json={
+        "latitude": sample["latitude"], "longitude": sample["longitude"],
+        "include_explanation": True,
+    })
+    assert location.status_code == 200
+    assert location.json()["prediction"]["recurrence_probability"] == predicted.json()["recurrence_probability"]
+    assert location.json()["explanation"]["additivity_error"] < 1e-6
     assert client.get("/api/anomalies?dataset=indore").status_code == 200
     assert client.get("/api/explain/shap?dataset=indore").status_code == 200
     assert client.get("/api/performance").status_code == 503
