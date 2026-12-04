@@ -26,4 +26,4 @@ A Socrata application token is optional for small exploratory downloads but reco
 
 ## Spatial context
 
-NYC coordinates are projected to EPSG:32618 for metre-based grid aggregation and DBSCAN. This projection is NYC-specific. OpenStreetMap enrichment is not yet implemented; any future use must follow ODbL attribution and the selected service's fair-use policy.
+NYC grid coordinates use EPSG:32618 by default. Choose `--crs` for a suitable metre-based projection and optionally `--bounds WEST SOUTH EAST NORTH` to enforce a rectangular study area. The grid rejects coordinates outside the CRS area of use or supplied bounds. Hotspot clustering uses haversine distances by default and supports an optional projected CRS. OpenStreetMap enrichment is not yet implemented; any future use must follow ODbL attribution and the selected service's fair-use policy.
