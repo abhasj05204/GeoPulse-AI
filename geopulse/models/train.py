@@ -25,6 +25,7 @@ from geopulse.config import ARTIFACTS
 from geopulse.features.panel import FEATURES
 from geopulse.models.calibration import SigmoidCalibratedClassifier
 from geopulse.models.thresholds import choose_thresholds
+from geopulse.models.metrics import historical_frequency_probability, probability_metrics
 from geopulse.models.validation import chronological_holdout, temporal_cv_scores, temporal_oof_predictions
 
 
@@ -128,6 +129,13 @@ def train_models(
         "brier_score": float(brier_score_loss(yte, baseline_prob)),
     }
 
+    historical = historical_frequency_probability(test["mean_daily_30d"], horizon_days)
+    baseline["historical_frequency"] = {
+        "method": "poisson_prior_30_day_mean",
+        **probability_metrics(yte, historical),
+    }
+    selected_probability_metrics = probability_metrics(yte, probability)
+
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     joblib.dump({
@@ -173,6 +181,7 @@ def train_models(
         "baseline": baseline,
         "metrics": reports,
         "selected_model_operating_metrics": operating,
+        "selected_model_probability_metrics": selected_probability_metrics,
         "risk_thresholds": risk_thresholds,
     }
     (out / "evaluation.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
