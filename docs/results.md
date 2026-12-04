@@ -108,3 +108,7 @@ The benchmark includes a global SHAP report, diagnostic curves, the calibrated m
 - [Phase 4 input cohort and spatial artifacts](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47323650092/artifacts/15838396443)
 
 This reused-holdout comparison is not new independent validation. A later unseen observation period is needed before claiming improved generalization. Scores describe recorded events in a bounded sample, not all incidents in NYC.
+
+## Phase 6 portability experiments
+
+The initial Chicago 311 live acquisition failed with HTTP 503 from the public endpoint after configured retries: [failed acquisition run](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47387638151). Chicago is supported by its native adapter and regression tests; no real-data Chicago scores are asserted. An independent USGS historical catalogue benchmark was configured to validate portability in a different event domain. Its metrics are not comparable to civic complaint metrics because the event population, geography, grid and horizon differ.

@@ -53,3 +53,15 @@ python scripts/train.py --input my-events.csv --dataset indore --dataset-config 
 Custom profile IDs must be lowercase safe path components. Built-in IDs cannot be overridden through custom JSON. No category allowlist means all valid event categories are used. Training requires sufficient chronological history and both target classes after horizon purging; arbitrary static geospatial files are not recurrence datasets. Local input observation coverage defaults to its valid event date range unless a matching acquisition manifest is present. For a known wider local-file coverage period, specify both `--observation-start YYYY-MM-DD` and `--observation-end YYYY-MM-DD` (inclusive local dates). The range must include all valid source events and cannot contradict an acquisition manifest. Only assert coverage you can substantiate.
 
 NYC retains its legacy output locations. Other datasets write to `data/raw/<dataset>/`, `data/processed/<dataset>/`, and `artifacts/<dataset>/`. The metadata records the actual event categories, dataset ID, source hash, CRS, timezone, observation period and snapshot hash. Each dataset must be trained separately. The API accepts a dataset query parameter and never falls back to another dataset's model or reports.
+
+## Independent non-civic dataset: USGS earthquake catalogue
+
+Source: [USGS FDSN Event Web Service](https://earthquake.usgs.gov/fdsnws/event/1/). The built-in `usgs_socal` profile uses UTC origin times, native `time`, `id`, `type`, `latitude`, `longitude` and `mag` fields, WGS84 coordinates and projected EPSG:32611. The fixed rectangle is west -119.99, south 32.0, east -114.01, north 37.0. Only recorded earthquakes of catalogue magnitude >= 2.0 are in the experiment; the source query uses 90-day windows and enforces half-open dates to prevent boundary duplication. It retains all returned records in the fixed query scope rather than sampling days. The source may be incomplete or revised, and magnitude and event detection depend on catalogue coverage.
+
+```bash
+python scripts/train.py --dataset usgs_socal --start 2024-01-01 --end 2025-01-01 --full --cell-size-m 20000 --horizon-days 14 --tune --trials 2
+```
+
+The target is another **catalogued** event in a previously observed 20 km grid cell during the subsequent 14-day label window, not the physical occurrence of all earthquakes, magnitude, damage or seismic hazard. This retrospective statistical experiment is not an earthquake forecast, early-warning or safety decision system. Magnitude is used for cohort selection, not as a future predictor. The independent model is not a scientific seismological model. Local input using the built-in profile must satisfy its magnitude and category contract.
+
+The first Chicago acquisition workflow failed with HTTP 503 after retries; its connector is implemented and regression-tested but no Chicago real-data model metrics are available. The USGS workflow is an additional independent portability experiment rather than a replacement claim for Chicago validation.
