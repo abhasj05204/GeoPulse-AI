@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 import backend.main as api
 import backend.core as core
+import backend.services.models as models
 
 
 def test_dataset_scoping_and_no_cross_dataset_fallback(tmp_path, monkeypatch):
@@ -51,7 +52,7 @@ def test_wrong_dataset_model_is_rejected(tmp_path, monkeypatch):
         def __init__(self, path):
             pass
 
-    monkeypatch.setattr(api, "RecurrencePredictor", Predictor)
+    monkeypatch.setattr(models, "RecurrencePredictor", Predictor)
     client = TestClient(api.app)
     response = client.get("/api/model?dataset=chicago311")
     assert response.status_code == 503

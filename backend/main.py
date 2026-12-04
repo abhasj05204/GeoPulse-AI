@@ -14,7 +14,7 @@ from backend.schemas import PredictionRequest, HotspotRequest, AnalystRequest, A
 from geopulse.data.profiles import PROFILES
 from backend.core import _dataset, _paths, _dataset_ids
 from geopulse.genai.analyst import summarize
-from geopulse.models.inference import RecurrencePredictor
+from backend.services.models import _predictor
 from geopulse.spatial.hotspots import detect_hotspots
 from geopulse.spatial.projection import cell_centers
 
@@ -28,14 +28,6 @@ app = FastAPI(
     version="0.5.1",
     description="Geospatial complaint recurrence analytics",
 )
-
-
-def _predictor():
-    predictor = RecurrencePredictor(_paths().model)
-    metadata = getattr(predictor, "spatial_metadata", None) or {}
-    if metadata.get("dataset_id", "nyc311") != _dataset.get():
-        raise HTTPException(503, "Model belongs to another dataset")
-    return predictor
 
 
 @app.get("/api/datasets")

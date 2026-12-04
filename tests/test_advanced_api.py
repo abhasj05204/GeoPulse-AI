@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 import backend.main as api
 import backend.core as core
+import backend.services.models as models
 
 
 def test_advanced_reports_and_missing_artifacts(tmp_path, monkeypatch):
@@ -19,7 +20,10 @@ def test_advanced_reports_and_missing_artifacts(tmp_path, monkeypatch):
         assert client.get(endpoint).json() == {"method": "test"}
 
 
-def test_local_explanation_endpoint(monkeypatch):
+def test_local_explanation_endpoint(monkeypatch, tmp_path):
+    model = tmp_path / "model.joblib"
+    model.touch()
+    monkeypatch.setattr(core, "MODEL_PATH", model)
     class Predictor:
         explanation_background = True
 
@@ -29,7 +33,7 @@ def test_local_explanation_endpoint(monkeypatch):
         def explain(self, row):
             return {"predicted_probability": row["count_7d"] / 10}
 
-    monkeypatch.setattr(api, "RecurrencePredictor", Predictor)
+    monkeypatch.setattr(models, "RecurrencePredictor", Predictor)
     response = TestClient(api.app).post("/api/explain/prediction", json={"features": {"count_7d": 3}})
     assert response.status_code == 200
     assert response.json()["predicted_probability"] == 0.3

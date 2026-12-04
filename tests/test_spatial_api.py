@@ -8,6 +8,7 @@ from pyproj import Transformer
 
 import backend.main as api
 import backend.core as core
+import backend.services.models as models
 
 
 @pytest.fixture
@@ -40,7 +41,7 @@ def spatial_artifacts(tmp_path, monkeypatch):
 
     monkeypatch.setattr(core, "DATA_PROCESSED", tmp_path)
     monkeypatch.setattr(core, "MODEL_PATH", model_path)
-    monkeypatch.setattr(api, "RecurrencePredictor", Predictor)
+    monkeypatch.setattr(models, "RecurrencePredictor", Predictor)
     return snapshot, meta_path
 
 
