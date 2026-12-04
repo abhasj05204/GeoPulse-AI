@@ -118,12 +118,14 @@ def download_nyc311(
     path = Path(output)
     path.parent.mkdir(parents=True, exist_ok=True)
     frame.to_csv(path, index=False)
+    with path.open("rb") as stream:
+        fingerprint = hashlib.file_digest(stream, "sha256").hexdigest()
     manifest = {
         "source": url, "start_inclusive": start.isoformat(), "end_exclusive": end.isoformat(),
         "acquired_at_utc": datetime.now(timezone.utc).isoformat(),
         "sampling_method": "daily_random_block" if limit is not None else "full_geocoded",
         "seed": seed, "requested_limit": limit, "downloaded_rows": len(rows),
-        "saved_rows": len(frame), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "saved_rows": len(frame), "sha256": fingerprint,
         "strata": strata,
     }
     path.with_suffix(".manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
@@ -160,8 +162,8 @@ def validate_with_audit(frame: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
 
     df["complaint_type"] = df.complaint_type.astype("string").str.strip()
     timestamp_ok = df.created_date.notna()
-    latitude_ok = df.latitude.between(-90, 90)
-    longitude_ok = df.longitude.between(-180, 180)
+    latitude_ok = df.latitude.between(-90, 90).fillna(False)
+    longitude_ok = df.longitude.between(-180, 180).fillna(False)
     category_ok = df.complaint_type.notna() & df.complaint_type.ne("").fillna(False)
     valid = timestamp_ok & latitude_ok & longitude_ok & category_ok
     report = {
