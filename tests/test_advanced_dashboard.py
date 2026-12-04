@@ -10,6 +10,8 @@ def test_dashboard_renders_advanced_artifacts(monkeypatch):
     diagnostics = evaluation_diagnostics([0, 0, 1, 1], [0.2, 0.6, 0.4, 0.8],
                                          [0.1, 0.4, 0.7, 0.9], 0.5)
     responses = {
+        "/api/datasets/metadata": {"dataset_id": "nyc311", "spatial_metadata": {"crs": "EPSG:32618"},
+                                    "source_quality": {"raw_rows": 12, "valid_rows": 10}},
         "/api/ai/status": {"configured": False},
         "/api/datasets": {"datasets": [{"dataset_id": "nyc311", "event_name": "service request", "crs": "EPSG:32618"}]},
         "/api/health": {"status": "ok", "model_available": True},
@@ -29,7 +31,12 @@ def test_dashboard_renders_advanced_artifacts(monkeypatch):
         "/api/explain": {"features": [
             {"feature": "count_7d", "importance_mean": 0.1, "importance_std": 0.01}
         ]},
-        "/api/risks": {"as_of": "2025-01-11", "cells": []},
+        "/api/risks": {"as_of": "2025-01-11", "total_cells": 2, "matched_cells": 2, "cells": [
+            {"cx": 1, "cy": 2, "latitude": 40.7, "longitude": -73.9, "risk_level": "High",
+             "recurrence_probability": 0.8},
+            {"cx": 2, "cy": 2, "latitude": 40.8, "longitude": -73.9, "risk_level": "Low",
+             "recurrence_probability": 0.2},
+        ]},
         "/api/evaluation/curves": diagnostics,
         "/api/explain/shap": {
             "features": [{"feature": "count_7d", "mean_abs_shap": 0.1}],
@@ -55,24 +62,51 @@ def test_dashboard_renders_advanced_artifacts(monkeypatch):
 
     def fake_get(base, path, timeout):
         requests_made.append(path)
-        if path.startswith("/api/features/sample?"):
-            return {"as_of": "2025-01-11", "features": {"x_km": 450.0, "y_km": 4640.0}}
+        if path.startswith("/api/features/sample"):
+            return {"as_of": "2025-01-11", "latitude": 40.7, "longitude": -73.9,
+                    "features": {"x_km": 450.0, "y_km": 4640.0}}
         return responses[path.split("?", 1)[0]]
 
     monkeypatch.setattr("dashboard.api_client.get_json", fake_get)
+    monkeypatch.setattr("dashboard.session.get_json", fake_get)
     app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "dashboard" / "app.py")).run(timeout=30)
     assert not app.exception
-    assert "Model diagnostics" in [tab.label for tab in app.tabs]
-    assert "Anomalies" in [tab.label for tab in app.tabs]
-    assert len(app.get("plotly_chart")) >= 8
+    assert len(app.get("plotly_chart")) == 1
+    assert not any(path.startswith("/api/risks") for path in requests_made)
+
+    def visit(page):
+        app.sidebar.radio[0].set_value(page).run(timeout=30)
+        assert not app.exception, (page, app.exception)
+
+    visit("Dataset Explorer")
+    assert app.dataframe
+    visit("Spatial Intelligence")
+    assert len(app.get("plotly_chart")) == 1
+    next(box for box in app.selectbox if box.label == "Map layer").select("Probability-weighted density").run(timeout=30)
+    assert not app.exception
+    next(button for button in app.button if button.label == "Open cell prediction").click().run(timeout=30)
+    assert not app.exception
+    assert app.sidebar.radio[0].value == "Risk Prediction"
+    assert next(field for field in app.number_input if field.label == "Latitude").value == 40.7
+    assert next(field for field in app.number_input if field.label == "Longitude").value == -73.9
+    visit("Hotspot Detection")
+    visit("Anomaly Detection")
     next(box for box in app.checkbox if box.label == "Show flagged cells only").check().run(timeout=30)
     assert not app.exception
-    requests_made.clear()
+    visit("Temporal Analytics")
+    assert len(app.get("plotly_chart")) == 1
+    visit("Model Lab")
+    assert len(app.get("plotly_chart")) == 5
+    visit("Explainable AI")
+    assert len(app.get("plotly_chart")) == 2
+
     app.sidebar.selectbox[0].select("chicago311").run(timeout=30)
-    assert not app.exception
-    assert "/api/risks?dataset=chicago311" in requests_made
+    requests_made.clear()
+    visit("Risk Prediction")
     assert "/api/features/sample?dataset=chicago311" in requests_made
     assert all("?dataset=chicago311" in path for path in requests_made if path != "/api/datasets")
+    next(radio for radio in app.radio if radio.label == "Prediction mode").set_value("Engineered features").run(timeout=30)
+    assert not app.exception
     assert app.number_input[0].value == 450.0
 
     sent = []
@@ -83,7 +117,8 @@ def test_dashboard_renders_advanced_artifacts(monkeypatch):
                 "provider_error": "not_configured", "citations": [],
                 "evidence_used": {"facts": []}}
 
-    monkeypatch.setattr("dashboard.api_client.post_json", fake_post)
+    monkeypatch.setattr("dashboard.session.post_json", fake_post)
+    visit("AI Analyst")
     next(box for box in app.selectbox if box.label == "Analysis topic").select("trends").run(timeout=30)
     next(button for button in app.button if button.label == "Ask GeoPulse").click().run(timeout=30)
     assert not app.exception

@@ -33,3 +33,7 @@ The dataset context is request-local; the model cache uses the resolved model pa
 ## Read-only GenAI evidence selection (Phase 8)
 
 `backend/services/analyst.py` retrieves topic-specific data from the selected dataset's existing services. `geopulse/genai/facts.py` derives deterministic statements, `grounding.py` bounds the inventory and validates selected IDs, and `provider.py` handles stateless Gemini transport. The server renders only its own factual statements; the provider cannot change model inputs, artifacts, predictions or numerical values. `dashboard/analyst_view.py` exposes topic/date/location controls, source references and separate fallback/insufficient states. The analyst performs no arbitrary code execution or autonomous actions.
+
+## Dashboard composition (Phase 9)
+
+`dashboard/app.py` initializes dataset selection and renders one of ten analytical workspaces. `dashboard/session.py` composes dataset-scoped request URLs and reuses successful GET responses only within the current rerun. `dashboard/views/` holds focused presentation modules; `theme.py`, `maps.py`, `uploads.py` and `ml_charts.py` share visual, map, validation and evaluation logic. Uploads are restricted to bounded coordinate-only exploratory clustering. The dashboard does not fit models or persist training artifacts. The CI browser workflow verifies a local dashboard against saved real-data artifacts without deploying.

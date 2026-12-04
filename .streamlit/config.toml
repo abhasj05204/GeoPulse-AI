@@ -2,6 +2,15 @@
 headless = true
 enableCORS = false
 enableXsrfProtection = true
+maxUploadSize = 5
 
 [browser]
 gatherUsageStats = false
+
+[theme]
+base = "dark"
+primaryColor = "#55d8ed"
+backgroundColor = "#08111f"
+secondaryBackgroundColor = "#142238"
+textColor = "#eaf2ff"
+font = "sans serif"
