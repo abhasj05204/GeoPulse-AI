@@ -91,21 +91,40 @@ def validate_complaints(frame: pd.DataFrame) -> pd.DataFrame:
         raise ValueError(f"Missing required columns: {sorted(missing)}")
 
     df = frame.copy()
-    parsed = pd.to_datetime(df.created_date, errors="coerce")
-    if parsed.dt.tz is None:
-        parsed = parsed.dt.tz_localize("America/New_York")
-    else:
-        parsed = parsed.dt.tz_convert("America/New_York")
-    df["created_date"] = parsed.dt.tz_convert("UTC")
+    # Naive source timestamps are NYC local time. Ambiguous DST times are rejected
+    # rather than silently assigning an incorrect instant.
+    def parse_timestamp(value):
+        try:
+            timestamp = pd.Timestamp(value)
+            if pd.isna(timestamp):
+                return pd.NaT
+            if timestamp.tzinfo is None:
+                timestamp = timestamp.tz_localize(
+                    "America/New_York", ambiguous="NaT", nonexistent="NaT"
+                )
+            return timestamp.tz_convert("UTC")
+        except (ValueError, TypeError, OverflowError):
+            return pd.NaT
+
+    df["created_date"] = pd.to_datetime(
+        df.created_date.map(parse_timestamp), utc=True, errors="coerce"
+    )
 
     for col in ("latitude", "longitude"):
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
     df["complaint_type"] = df.complaint_type.astype("string").str.strip()
     df = df.dropna(subset=["created_date", "latitude", "longitude", "complaint_type"])
-    df = df[df.latitude.between(-90, 90) & df.longitude.between(-180, 180)]
+    df = df[
+        df.latitude.between(-90, 90)
+        & df.longitude.between(-180, 180)
+        & df.complaint_type.ne("")
+    ]
     if "unique_key" in df:
-        df = df.drop_duplicates("unique_key")
+        # Missing identifiers do not establish that two records are duplicates.
+        keys = df["unique_key"].astype("string").str.strip()
+        known = keys.notna() & keys.ne("")
+        df = df.loc[~(known & keys.duplicated())]
     return df.sort_values("created_date").reset_index(drop=True)
 
 
