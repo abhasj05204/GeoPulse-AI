@@ -46,6 +46,8 @@ def render_analyst(dataset_id, get, post):
         latitude = left.text_input("Cell latitude", key=f"analyst_lat_{dataset_id}")
         longitude = right.text_input("Cell longitude", key=f"analyst_lon_{dataset_id}")
 
+    scope = (topic, question, payload.get("start"), payload.get("end"),
+             latitude if topic == "location" else None, longitude if topic == "location" else None)
     result_key = f"analyst_result_{dataset_id}"
     if st.button("Ask GeoPulse", key=f"analyst_submit_{dataset_id}"):
         st.session_state.pop(result_key, None)
@@ -57,16 +59,16 @@ def render_analyst(dataset_id, get, post):
                     payload["location"] = {"latitude": float(latitude), "longitude": float(longitude)}
                 with st.spinner("Retrieving evidence and selecting relevant facts..."):
                     result = post("/api/ai/ask", payload, timeout=120)
-                st.session_state[result_key] = (topic, question, result)
+                st.session_state[result_key] = (scope, result)
             except ValueError:
                 st.error("Enter valid numeric coordinates.")
             except requests.RequestException as exc:
                 st.error(f"Analyst request failed: {exc}")
 
     saved = st.session_state.get(result_key)
-    if saved is None or saved[:2] != (topic, question):
+    if saved is None or saved[0] != scope:
         return
-    answer = saved[2]
+    answer = saved[1]
     if answer["status"] == "fallback":
         st.warning("Local evidence fallback, not a Gemini-generated answer. Provider: "
                    + str(answer.get("provider_error") or "unavailable"))
