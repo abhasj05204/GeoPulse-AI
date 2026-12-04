@@ -80,5 +80,8 @@ def render_anomalies(session):
         chart(point_map(shown, color="status", color_map={"Flagged": "#ff758c", "Typical": "#55d8ed"},
                         hover_data=["cx", "cy", "anomaly_score"]), "anomaly_map", height=550)
     st.dataframe(shown, hide_index=True, use_container_width=True)
-    st.download_button("Download displayed anomalies", shown.to_csv(index=False),
-                       file_name=f"{session.dataset_id}-anomalies.csv", mime="text/csv")
+    scope = "flagged" if flagged else "all"
+    st.caption(f"Showing {len(shown):,} {scope} cells. The export contains exactly these rows.")
+    st.download_button(f"Download {scope} anomalies ({len(shown):,} rows)", shown.to_csv(index=False),
+                       file_name=f"{session.dataset_id}-{scope}-anomalies.csv", mime="text/csv",
+                       key=f"anomaly_export_{session.dataset_id}_{scope}")

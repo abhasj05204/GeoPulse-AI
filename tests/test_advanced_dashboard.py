@@ -91,8 +91,11 @@ def test_dashboard_renders_advanced_artifacts(monkeypatch):
     assert next(field for field in app.number_input if field.label == "Longitude").value == -73.9
     visit("Hotspot Detection")
     visit("Anomaly Detection")
+    assert app.get("download_button")[0].proto.label == "Download all anomalies (2 rows)"
     next(box for box in app.checkbox if box.label == "Show flagged cells only").check().run(timeout=30)
     assert not app.exception
+    assert app.get("download_button")[0].proto.label == "Download flagged anomalies (1 rows)"
+    assert len(app.dataframe[0].value) == 1
     visit("Temporal Analytics")
     assert len(app.get("plotly_chart")) == 1
     visit("Model Lab")
