@@ -1,4 +1,6 @@
 """Smoke test advanced dashboard views without a live backend."""
+from pathlib import Path
+
 from streamlit.testing.v1 import AppTest
 
 from geopulse.models.diagnostics import evaluation_diagnostics
@@ -45,7 +47,7 @@ def test_dashboard_renders_advanced_artifacts(monkeypatch):
     }
 
     monkeypatch.setattr("dashboard.api_client.get_json", lambda base, path, timeout: responses[path])
-    app = AppTest.from_file("dashboard/app.py").run(timeout=30)
+    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "dashboard" / "app.py")).run(timeout=30)
     assert not app.exception
     assert "Model diagnostics" in [tab.label for tab in app.tabs]
     assert "Anomalies" in [tab.label for tab in app.tabs]
