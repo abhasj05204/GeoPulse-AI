@@ -26,7 +26,9 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+      - run: pip install --upgrade "setuptools>=84.1.0"
       - run: pip install -e . playwright
+      - run: pip check
       - uses: actions/download-artifact@v4
         with:
           name: geopulse-usgs-benchmark
