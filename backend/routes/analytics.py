@@ -28,8 +28,6 @@ def analytics_summary():
 
 @router.get("/api/analytics/trends")
 def analytics_trends():
-    import pandas as pd
-
     path = _paths().processed / "cell_day_panel.csv"
     if not path.exists():
         raise HTTPException(503, "Processed panel not found; run the training pipeline first")

@@ -42,3 +42,35 @@ class AnalystQuestionRequest(RequestModel):
 
 class LocationPredictionRequest(Coordinate):
     include_explanation: bool = False
+
+
+class PredictionResult(BaseModel):
+    recurrence_probability: FiniteFloat = Field(ge=0, le=1)
+    risk_score: FiniteFloat = Field(ge=0, le=100)
+    risk_level: Annotated[str, StringConstraints(pattern="^(Low|Medium|High)$")]
+    predicted_recurrence: bool
+    decision_threshold: FiniteFloat = Field(ge=0, le=1)
+    model_name: str
+
+
+class GridCell(Coordinate):
+    cx: int
+    cy: int
+    cell_size_m: int
+    crs: str
+
+
+class LocationPredictionResponse(BaseModel):
+    dataset_id: str
+    event_name: str
+    requested_location: Coordinate
+    cell: GridCell
+    as_of: str
+    observed_through: str
+    forecast_start: str
+    forecast_end: str
+    horizon_days: int
+    sampling_method: str
+    features: dict[str, FiniteFloat]
+    prediction: PredictionResult
+    explanation: dict | None

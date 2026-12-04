@@ -1,7 +1,8 @@
 from fastapi import APIRouter, HTTPException
 
 from backend.core import _dataset
-from backend.schemas import HotspotRequest
+from backend.schemas import HotspotRequest, LocationPredictionRequest, LocationPredictionResponse
+from backend.services.location import predict_location
 from backend.services.spatial import _spatial_snapshot
 from geopulse.spatial.hotspots import detect_hotspots
 
@@ -93,3 +94,8 @@ def hotspots(payload: HotspotRequest):
         raise HTTPException(422, str(exc)) from exc
 
 
+
+
+@router.post("/api/predict/location", response_model=LocationPredictionResponse)
+def location_prediction(payload: LocationPredictionRequest):
+    return predict_location(payload.latitude, payload.longitude, payload.include_explanation)
