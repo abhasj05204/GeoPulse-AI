@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 import backend.main as api
 import backend.core as core
+import backend.routes.spatial as spatial
 import backend.services.models as models
 
 
@@ -51,7 +52,7 @@ def test_anomaly_endpoint_preserves_spatial_identity(monkeypatch):
 
     frame = pd.DataFrame({"cx": [1, 2], "cy": [3, 4]})
     metadata = {"as_of": "2025-01-11", "observed_through": "2025-01-10"}
-    monkeypatch.setattr(api, "_spatial_snapshot", lambda: (
+    monkeypatch.setattr(spatial, "_spatial_snapshot", lambda: (
         Predictor(), frame, metadata, [75.0, 76.0], [22.0, 23.0], None, 30,
     ))
     response = TestClient(api.app).get("/api/anomalies")
