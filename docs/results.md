@@ -1,4 +1,15 @@
-# Historical experiment: NYC 311, January–June 2025
+# Verified experiments and historical results
+
+For current portfolio claims, use the corrected NYC experiment and USGS reference below. The early benchmark is retained for transparency, not as the current evaluation result.
+
+| Reference | Holdout AP | ROC-AUC | Brier |
+|---|---:|---:|---:|
+| NYC corrected Logistic Regression | 0.5730 | 0.6803 | 0.2259 |
+| USGS Random Forest | 0.3243 | 0.7483 | 0.0878 |
+
+Different domains and horizons are not directly comparable. See [model card](model-card.md) for interpretation.
+
+## Historical experiment: NYC 311, January–June 2025
 
 > Historical protocol only. This experiment predates purged temporal splits, prospective cell eligibility and calibration. Do not use these numbers as current model performance.
 
@@ -135,3 +146,17 @@ The workflow also verified real trained-model API routes for model metadata, per
 
 - [Successful USGS workflow](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47388968760)
 - [USGS reproducibility artifact](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47388968760/artifacts/15868043316)
+
+
+## Phase 10 release regression
+
+The reference USGS source was retrained from the archived CSV, not reacquired from the live API. The run retained 30,162 development rows, 2,445 purged rows and 13,555 holdout rows with cutoff 2024-10-08. It selected Random Forest and generated a hashed publication bundle. This is reproducibility and integration evidence on the same historical source, not a new independent test set.
+
+The run verified six analyst evidence topics with mocked provider selection, exact-cell inference, SHAP, 40 requests across four local TestClient threads (median 100.46 ms, P95 122.95 ms), ten Chromium workspaces and mobile layout. Live Gemini was explicitly skipped because the secret was absent.
+
+- [Release regression run](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47403140213)
+- [Fresh trained artifacts and actual browser screenshots](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47403140213/artifacts/15879625399)
+- [Post-merge quality checks](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47403605461)
+- [Post-merge security audit](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47403605151)
+
+See [reproduction guide](reproduce.md) and [model card](model-card.md). Local latency numbers are not production capacity measurements.

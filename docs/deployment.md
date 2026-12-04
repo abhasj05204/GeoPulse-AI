@@ -1,5 +1,7 @@
 # Deployment
 
+> Existing blueprint configuration only. The redesigned development version has not been deployed. Follow the [release-candidate checklist](release-checklist.md) before merging to main. Startup training is a legacy demo strategy that must be reconsidered for the final artifact-based release.
+
 ## Render Blueprint
 
 The repository includes `render.yaml` with two lightweight Python web services:

@@ -37,3 +37,46 @@ The dataset context is request-local; the model cache uses the resolved model pa
 ## Dashboard composition (Phase 9)
 
 `dashboard/app.py` initializes dataset selection and renders one of ten analytical workspaces. `dashboard/session.py` composes dataset-scoped request URLs and reuses successful GET responses only within the current rerun. `dashboard/views/` holds focused presentation modules; `theme.py`, `maps.py`, `uploads.py` and `ml_charts.py` share visual, map, validation and evaluation logic. Uploads are restricted to bounded coordinate-only exploratory clustering. The dashboard does not fit models or persist training artifacts. The CI browser workflow verifies a local dashboard against saved real-data artifacts without deploying.
+
+
+## End-to-end data flow
+
+```mermaid
+flowchart TD
+    A["NYC / Chicago / USGS / custom points"] --> B["Dataset profile + source audit"]
+    B --> C["CRS projection and observed history"]
+    C --> D["Historical features"]
+    D --> E["Eligible labelled panel"]
+    D --> F["Feature-only latest snapshot"]
+    E --> G["Purged date CV and candidate selection"]
+    G --> H["Calibration, thresholds and holdout reports"]
+    H --> I["Staged model bundle"]
+    F --> I
+    I --> J["Manifest and controlled publication"]
+    J --> K["Verified artifact services"]
+    K --> L["FastAPI routers"]
+    L --> M["Streamlit workspaces"]
+    L --> N["Evidence selection / Gemini"]
+    N --> M
+```
+
+The observation window, feature date and target horizon are separate. A feature-only inference snapshot includes history unavailable for completed labels near the observation end. Dataset-specific paths and request-local context prevent accidental model reuse across profiles. Publication manifests bind model, panels and reports to a generation; an incomplete marker or detected mismatch causes a service-unavailable response.
+
+```mermaid
+sequenceDiagram
+    participant U as Dashboard
+    participant A as FastAPI
+    participant S as Spatial service
+    participant M as Model cache
+    U->>A: POST /api/predict/location
+    A->>S: Validate dataset and snapshot
+    S->>M: Load verified model
+    M-->>S: Cached predictor
+    S->>S: Project coordinates, resolve exact cell
+    S->>M: Predict saved feature row
+    M-->>S: Recurrence probability
+    S-->>A: Cell, dates, optional SHAP
+    A-->>U: Typed response and request ID
+```
+
+For missing cells return 404 rather than extrapolating. The diagram describes the implemented service boundaries, not independent network services or a distributed cache.
