@@ -14,7 +14,8 @@ def test_train_save_and_infer(tmp_path):
     frame["count_30d"]=frame["target"]*5+rng.normal(size=n)
     frame["mean_daily_30d"]=frame["count_30d"].clip(lower=0)/30
     report=train_models(frame,output_dir=tmp_path,horizon_days=5)
-    assert report["best_model"] in {"logistic_regression","random_forest","hist_gradient_boosting"}
+    assert report["best_model"] in {"logistic_regression","random_forest","hist_gradient_boosting","xgboost"}
+    assert report["metrics"]["xgboost"]["cv_folds"] > 0
     assert report["selection_metric"]=="mean temporal cross-validation PR-AUC"
     assert report["baseline"]["pr_auc"]>=0
     assert report["baseline"]["historical_frequency"]["brier_score"] >= 0

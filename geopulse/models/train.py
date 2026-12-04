@@ -18,6 +18,7 @@ from sklearn.metrics import (
 )
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+from xgboost import XGBClassifier
 
 from geopulse.config import ARTIFACTS
 from geopulse.features.panel import FEATURES
@@ -36,6 +37,7 @@ def train_models(
     tuned_params: dict | None = None,
     spatial_metadata: dict | None = None,
     horizon_days: int = 30,
+    rf_params: dict | None = None,
 ) -> dict:
     validate_model_panel(panel)
     if spatial_metadata is not None and spatial_metadata["horizon_days"] != horizon_days:
@@ -59,8 +61,19 @@ def train_models(
         "random_forest": Pipeline([
             ("impute", SimpleImputer(strategy="median")),
             ("model", RandomForestClassifier(
-                n_estimators=200, min_samples_leaf=3,
-                class_weight="balanced", random_state=42, n_jobs=-1,
+                **{
+                    "n_estimators": 200, "min_samples_leaf": 3,
+                    "class_weight": "balanced", "random_state": 42, "n_jobs": 2,
+                    **(rf_params or {}),
+                },
+            )),
+        ]),
+        "xgboost": Pipeline([
+            ("impute", SimpleImputer(strategy="median")),
+            ("model", XGBClassifier(
+                n_estimators=150, max_depth=4, learning_rate=0.07,
+                subsample=0.85, colsample_bytree=0.85, tree_method="hist",
+                eval_metric="logloss", random_state=42, n_jobs=2,
             )),
         ]),
         "hist_gradient_boosting": Pipeline([
