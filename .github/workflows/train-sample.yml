@@ -1,12 +1,14 @@
 name: Real-data model smoke run
 on:
   push:
-    branches: [feature/model-artifacts]
+    branches: [feature/model-artifacts, feat/phase-4-ml-correctness]
+    paths:
+      - '.github/workflows/train-sample.yml'
   workflow_dispatch:
 jobs:
   train:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       PYTHONUNBUFFERED: "1"
       GEOPULSE_INFRA_TYPES: Street Condition,Street Light Condition,Sidewalk Condition,Sewer,Water System,Highway Condition,Traffic Signal Condition,Water Leak
@@ -20,13 +22,13 @@ jobs:
       - run: python -m pip install --upgrade pip
       - run: pip install -r requirements.txt
       - run: pip install -e .
-      - name: Download bounded six-month NYC 311 sample
+      - name: Download bounded nine-month NYC 311 sample
         run: |
-          python -c "from datetime import date; from geopulse.data.nyc311 import download_nyc311; download_nyc311('data/raw/nyc311.csv', date(2025,1,1), date(2025,7,1), 30000)"
+          python -c "from datetime import date; from geopulse.data.nyc311 import download_nyc311; download_nyc311('data/raw/nyc311.csv', date(2025,1,1), date(2025,10,1), 45000)"
       - name: Inspect source quality and category coverage
         run: python scripts/inspect_data.py data/raw/nyc311.csv
       - name: Train, tune, and evaluate on real civic data
-        run: python scripts/train.py --input data/raw/nyc311.csv --cell-size-m 1000 --horizon-days 30 --tune --trials 10
+        run: python scripts/train.py --input data/raw/nyc311.csv --cell-size-m 1000 --horizon-days 30 --tune --trials 5
       - name: Print reproducible evaluation reports
         if: always()
         run: |
@@ -41,5 +43,9 @@ jobs:
             artifacts/*.json
             artifacts/*.joblib
             data/processed/cell_day_panel.csv
+            data/processed/observed_panel.csv
+            data/processed/inference_snapshot.csv
+            data/processed/spatial_metadata.json
             data/processed/source_audit.json
+            data/raw/nyc311.manifest.json
           if-no-files-found: ignore

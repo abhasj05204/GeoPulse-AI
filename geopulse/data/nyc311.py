@@ -1,60 +1,167 @@
-"""Monthly-stratified NYC 311 Socrata ingestion and source validation."""
-import math,os
-from datetime import date
+"""Daily-stratified NYC 311 acquisition and compatibility helpers."""
+import hashlib
+import json
+import os
+import random
+import time
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+
 import pandas as pd
 import requests
-REQUIRED={"created_date","complaint_type","latitude","longitude"}
-DEFAULT_INFRA_TYPES=["Street Condition","Street Light Condition","Sidewalk Condition","Sewer","Water System","Highway Condition","Traffic Signal Condition","Water Leak"]
 
-def download_nyc311(output:str|Path,start:date,end:date,limit:int=100000)->Path:
-    """Download a bounded sample spread across months and early/middle/late time slices."""
-    if start>=end or limit<1: raise ValueError("Require start < end and a positive limit")
-    base=os.getenv("NYC311_API_BASE","https://data.cityofnewyork.us").rstrip("/")
-    dataset=os.getenv("NYC311_DATASET_ID","erm2-nwe9")
-    headers={"X-App-Token":os.environ["SOCRATA_APP_TOKEN"]} if os.getenv("SOCRATA_APP_TOKEN") else {}
-    first=pd.Timestamp(start).replace(day=1); last=pd.Timestamp(end-pd.Timedelta(days=1)).replace(day=1)
-    months=pd.date_range(first,last,freq="MS")
-    budgets=[limit//len(months)+(1 if i<limit%len(months) else 0) for i in range(len(months))]
-    rows=[]
-    for month,budget in zip(months,budgets):
-        if budget==0: continue
-        month_start=max(start,month.date()); month_end=min(end,(month+pd.offsets.MonthBegin(1)).date())
-        if month_start>=month_end: continue
-        begin=pd.Timestamp(month_start); finish=pd.Timestamp(month_end); samples=min(3,budget); duration=finish-begin
-        for i in range(samples):
-            chunk=budget//samples+(1 if i<budget%samples else 0)
-            seg_start=begin+duration*i/samples; seg_end=begin+duration*(i+1)/samples
-            start_text=seg_start.strftime("%Y-%m-%dT%H:%M:%S"); end_text=seg_end.strftime("%Y-%m-%dT%H:%M:%S")
-            where=f"created_date >= '{start_text}' AND created_date < '{end_text}' AND latitude IS NOT NULL AND longitude IS NOT NULL"
-            response=requests.get(f"{base}/resource/{dataset}.json",headers=headers,timeout=60,
-              params={"$select":"unique_key,created_date,complaint_type,latitude,longitude","$where":where,"$limit":chunk,"$order":"created_date ASC"})
-            response.raise_for_status(); rows.extend(response.json())
-    frame=pd.DataFrame(rows)
-    if "unique_key" in frame: frame=frame.drop_duplicates("unique_key")
-    frame=frame.head(limit); path=Path(output); path.parent.mkdir(parents=True,exist_ok=True)
-    frame.to_csv(path,index=False); return path
+from geopulse.data.validation import REQUIRED, validate_with_audit  # noqa: F401
+DEFAULT_INFRA_TYPES = [
+    "Street Condition",
+    "Street Light Condition",
+    "Sidewalk Condition",
+    "Sewer",
+    "Water System",
+    "Highway Condition",
+    "Traffic Signal Condition",
+    "Water Leak",
+]
 
-def validate_complaints(frame:pd.DataFrame)->pd.DataFrame:
-    missing=REQUIRED-set(frame.columns)
-    if missing: raise ValueError(f"Missing required columns: {sorted(missing)}")
-    df=frame.copy(); parsed=pd.to_datetime(df.created_date,errors="coerce")
-    if parsed.dt.tz is None: parsed=parsed.dt.tz_localize("America/New_York")
-    else: parsed=parsed.dt.tz_convert("America/New_York")
-    df["created_date"]=parsed.dt.tz_convert("UTC")
-    for col in ("latitude","longitude"): df[col]=pd.to_numeric(df[col],errors="coerce")
-    df["complaint_type"]=df.complaint_type.astype("string").str.strip()
-    df=df.dropna(subset=["created_date","latitude","longitude","complaint_type"])
-    df=df[df.latitude.between(-90,90)&df.longitude.between(-180,180)]
-    if "unique_key" in df: df=df.drop_duplicates("unique_key")
-    return df.sort_values("created_date").reset_index(drop=True)
 
-def filter_infrastructure_complaints(frame:pd.DataFrame,complaint_types:list[str]|None=None)->pd.DataFrame:
-    configured=os.getenv("GEOPULSE_INFRA_TYPES")
-    selected=complaint_types or ([x.strip() for x in configured.split(",") if x.strip()] if configured else DEFAULT_INFRA_TYPES)
-    wanted={value.casefold() for value in selected}
-    filtered=frame[frame.complaint_type.astype("string").str.casefold().isin(wanted)].copy()
+SOURCE_COLUMNS = ["unique_key", "created_date", "complaint_type", "latitude", "longitude"]
+PAGE_SIZE = 10000
+
+
+def _request_rows(url: str, headers: dict, params: dict) -> list[dict]:
+    for attempt in range(4):
+        try:
+            response = requests.get(url, headers=headers, timeout=60, params=params)
+            response.raise_for_status()
+            rows = response.json()
+            if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+                raise ValueError("Unexpected Socrata response")
+            return rows
+        except (requests.ConnectionError, requests.Timeout):
+            if attempt == 3:
+                raise
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            if attempt == 3 or status not in {429, 500, 502, 503, 504}:
+                raise
+        time.sleep(2 ** attempt)
+    raise RuntimeError("Request retry loop exhausted")
+
+
+def download_socrata_events(
+    output: str | Path, start: date, end: date, limit: int | None,
+    *, seed: int, url: str, token: str | None,
+    columns: list[str], identifier: str, dataset_id: str,
+) -> Path:
+    """Acquire daily-stratified blocks, or all geocoded records when limit is None.
+
+    A bounded sample is not a census and cannot establish true absence of events.
+    """
+    if start >= end or (limit is not None and limit < 1):
+        raise ValueError("Require start < end and a positive limit")
+
+    headers = {"X-App-Token": token} if token else {}
+    n_days = (end - start).days
+    rng = random.Random(seed)
+    rows = []
+    strata = []
+
+    for i in range(n_days):
+        day = start + timedelta(days=i)
+        next_day = day + timedelta(days=1)
+        # Distribute small budgets over the entire interval, not just its start.
+        budget = None if limit is None else (
+            (i + 1) * limit // n_days - i * limit // n_days
+        )
+        if budget == 0:
+            strata.append({"day": day.isoformat(), "requested": 0, "returned": 0})
+            continue
+
+        where = (
+            f"created_date >= '{day.isoformat()}T00:00:00' "
+            f"AND created_date < '{next_day.isoformat()}T00:00:00' "
+            "AND latitude IS NOT NULL AND longitude IS NOT NULL"
+        )
+        count_rows = _request_rows(url, headers, {"$select": "count(*) AS total", "$where": where})
+        total = int(count_rows[0]["total"])
+        size = total if budget is None else min(budget, total)
+        offset = 0 if size == total else rng.randint(0, total - size)
+        received = 0
+
+        while received < size:
+            page_size = min(PAGE_SIZE, size - received)
+            page = _request_rows(
+                url, headers,
+                {
+                    "$select": ",".join(columns),
+                    "$where": where,
+                    "$limit": page_size,
+                    "$offset": offset + received,
+                    "$order": f"created_date ASC, {identifier} ASC",
+                },
+            )
+            if len(page) != page_size:
+                raise RuntimeError(f"Source changed or returned an incomplete page for {day}")
+            rows.extend(page)
+            received += len(page)
+        strata.append({
+            "day": day.isoformat(), "source_rows": total, "requested": size,
+            "offset": offset, "returned": received,
+        })
+
+    frame = pd.DataFrame(rows, columns=columns)
+    keys = frame[identifier].astype("string").str.strip()
+    known = keys.notna() & keys.ne("")
+    frame = frame.loc[~(known & keys.duplicated())]
+    path = Path(output)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    frame.to_csv(path, index=False)
+    with path.open("rb") as stream:
+        fingerprint = hashlib.file_digest(stream, "sha256").hexdigest()
+    manifest = {
+        "source": url, "dataset_id": dataset_id, "start_inclusive": start.isoformat(), "end_exclusive": end.isoformat(),
+        "acquired_at_utc": datetime.now(timezone.utc).isoformat(),
+        "sampling_method": "daily_random_block" if limit is not None else "full_geocoded",
+        "seed": seed, "requested_limit": limit, "downloaded_rows": len(rows),
+        "saved_rows": len(frame), "sha256": fingerprint,
+        "strata": strata,
+    }
+    path.with_suffix(".manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return path
+
+
+def download_nyc311(
+    output: str | Path, start: date, end: date, limit: int | None = 100000,
+    *, seed: int = 42,
+) -> Path:
+    base = os.getenv("NYC311_API_BASE", "https://data.cityofnewyork.us").rstrip("/")
+    dataset = os.getenv("NYC311_DATASET_ID", "erm2-nwe9")
+    return download_socrata_events(
+        output, start, end, limit, seed=seed,
+        url=f"{base}/resource/{dataset}.json", token=os.getenv("SOCRATA_APP_TOKEN"),
+        columns=SOURCE_COLUMNS, identifier="unique_key", dataset_id="nyc311",
+    )
+
+
+def validate_complaints(frame: pd.DataFrame) -> pd.DataFrame:
+    clean, _ = validate_with_audit(frame)
+    return clean
+
+
+def filter_infrastructure_complaints(
+    frame: pd.DataFrame, complaint_types: list[str] | None = None
+) -> pd.DataFrame:
+    configured = os.getenv("GEOPULSE_INFRA_TYPES")
+    selected = complaint_types or (
+        [value.strip() for value in configured.split(",") if value.strip()]
+        if configured
+        else DEFAULT_INFRA_TYPES
+    )
+    wanted = {value.casefold() for value in selected}
+    filtered = frame[frame.complaint_type.astype("string").str.casefold().isin(wanted)].copy()
     if filtered.empty:
-        available=frame.complaint_type.value_counts().head(20).to_dict()
-        raise ValueError(f"No records matched infrastructure categories {selected}. Inspect source categories first. Top available: {available}")
+        available = frame.complaint_type.value_counts().head(20).to_dict()
+        raise ValueError(
+            f"No records matched infrastructure categories {selected}. "
+            f"Inspect source categories first. Top available: {available}"
+        )
     return filtered.reset_index(drop=True)

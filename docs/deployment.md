@@ -1,37 +1,38 @@
 # Deployment
 
-## Render Blueprint
+GeoPulse uses the existing Render Free web services on the main branch:
 
-The repository includes `render.yaml` with two lightweight Python web services:
+- API: https://geopulse-api-hpjz.onrender.com
+- Dashboard: https://geopulse-dashboard-u90n.onrender.com
 
-1. `geopulse-api`: FastAPI backend. On first startup it can acquire a bounded six-month NYC 311 sample, filter configured infrastructure categories, train the model, save artifacts, and start Uvicorn.
-2. `geopulse-dashboard`: Streamlit analytical dashboard. Its API URL is resolved from the API service's public `RENDER_EXTERNAL_URL`, so the two Free web services do not depend on private-network ingress.
+These are the existing service addresses, not proof that the latest revision is live. Check the deployed commit and public smoke results after each release.
 
-### Deploy
+## Reference model release
 
-1. Push the repository to GitHub.
-2. In Render, create a new Blueprint and connect this repository.
-3. Review the two services and their free-plan limitations, then apply the Blueprint.
-4. Optionally add `SOCRATA_APP_TOKEN` to the API service to improve Socrata request limits.
-5. Add `GEMINI_API_KEY` to the API service to enable the AI analyst. ML and spatial APIs work without this key.
-6. Wait for the API's initial data acquisition/training startup to complete, then open the dashboard service URL.
+The fixed release asset [geopulse-models-v1](https://github.com/abhasj05204/GeoPulse-AI/releases/tag/geopulse-models-v1) contains the verified historical NYC Phase 5 model with its matching Phase 4 panels and the USGS final regression bundle. It excludes raw records, browser screenshots, service logs and credentials. It is not a new independent model evaluation.
 
-The API health endpoint is `/api/health`; Swagger documentation is `/docs`. The dashboard health endpoint is `/_stcore/health`.
+`configs/release-reference.json` pins the archive SHA-256 and source workflow IDs. The restore script downloads only that fixed public GitHub asset, limits compressed and unpacked sizes, allowlists managed file paths, verifies the archive digest and each dataset manifest, and publishes before the API starts. Never use user-supplied joblib artifacts.
 
-## Training on startup
+## Existing Render services
 
-The Render API service is configured with `GEOPULSE_TRAIN_ON_START=true`, a 2025-01-01 through 2025-07-01 date window, a 30,000-record cap, and 1,000 m cells. This is a bounded first-deploy configuration, not a validated production training configuration. Startup fails visibly if the public source is unavailable, configured infrastructure categories do not match the source, or the sample is insufficient.
+The Blueprint retains both existing Free services and uses a single Uvicorn process. The API build restores the release bundle; its start script also restores it if missing or invalid. Render's built-in RENDER=true environment selects the reference startup path even if legacy GEOPULSE_TRAIN_ON_START is still true. Set GEOPULSE_DEPLOY_REFERENCE=true explicitly if needed. No live acquisition or training is required at cold start.
 
-For a local/manual run, set `GEOPULSE_TRAIN_ON_START=false` and use `python scripts/train.py`. Optuna tuning can be enabled with `--tune --trials 15`; avoid tuning during every web-service restart.
+The API readiness route is /api/ready (NYC default). USGS readiness is /api/ready?dataset=usgs_socal. The dashboard uses the API's public URL, avoiding private networking requirements on Free instances.
 
-## Storage and service limits
+If using existing manually configured services, the legacy build command still works: the start script restores the reference bundle before serving. Update build command and readiness health check to match render.yaml when appropriate. Do not create duplicate paid services.
 
-Render Free web services spin down after 15 minutes without traffic and can take about a minute to spin back up. Their filesystem is ephemeral: files are lost on restart, redeploy, or spin-down. The configured API therefore retrains from the bounded public sample when the model artifact is missing. This increases cold-start time and external API traffic. Free services cannot attach persistent disks and should be treated as a demo environment, not production hosting.
+## Release procedure
 
-For persistent artifacts, upgrade the API service to a paid compute plan, attach a persistent disk, and set `GEOPULSE_STORAGE_DIR` to its mount path (for example `/var/data`). The API stores raw data, processed panels, and model artifacts beneath that directory. The dashboard does not need direct filesystem access; it reads results through FastAPI. A disk is accessible only to its attached service.
+1. Run the Python quality checks and deployment candidate workflow.
+2. Confirm the pinned model bundle is published and both datasets pass readiness and browser checks.
+3. Merge the reviewed release into main. Both existing services have auto-deploy enabled.
+4. Verify the actual Render deploy revision, public readiness and predictions for both datasets, and the dashboard in a browser.
+5. Check logs for memory pressure, cold-start failures and errors. If a release fails, restore the previous known-good deployment using Render's rollback controls.
 
-Actual service URLs are assigned by Render and are not pre-generated in this repository. The dashboard uses the API's public service URL through the Blueprint reference.
+Free services can sleep after inactivity; cold start and capacity are not guaranteed. The filesystem is ephemeral; reference artifacts are restored from the checksummed release rather than retrained. Larger deployments should use persistent storage and separately validate resource capacity.
 
-## Secrets
+## Optional Gemini
 
-Never commit `.env`, API keys, or provider tokens. Configure `GEMINI_API_KEY` and optional `SOCRATA_APP_TOKEN` through Render environment settings. Only the API service needs the Gemini key.
+Configure GEMINI_API_KEY only in the API service's environment. Never commit or disclose it. Gemini is optional; the local evidence fallback is supported. Provider quotas and distributed abuse controls are still required for production-scale public usage. Chicago's adapter is supported but no trained Chicago reference bundle is included.
+
+See [quality assurance](quality.md) and [release checklist](release-checklist.md).

@@ -1,0 +1,36 @@
+name: Real artifact AI analyst checks
+on:
+  push:
+    branches: [feat/phase-8-genai]
+    paths:
+      - '.github/workflows/analyst-artifact-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      GEOPULSE_STORAGE_DIR: phase6-reference
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .
+      - uses: actions/download-artifact@v4
+        with:
+          name: geopulse-usgs-benchmark
+          run-id: 47388968760
+          github-token: ${{ github.token }}
+          path: phase6-reference
+      - name: Verify grounded evidence and optional live Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python scripts/smoke_analyst.py

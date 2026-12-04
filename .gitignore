@@ -23,3 +23,8 @@ artifacts/*
 *.log
 .DS_Store
 Thumbs.db
+
+# Local browser smoke-test artifacts
+dashboard-preview/
+api.log
+dashboard.log
