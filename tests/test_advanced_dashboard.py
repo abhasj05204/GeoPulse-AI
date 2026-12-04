@@ -10,6 +10,7 @@ def test_dashboard_renders_advanced_artifacts(monkeypatch):
     diagnostics = evaluation_diagnostics([0, 0, 1, 1], [0.2, 0.6, 0.4, 0.8],
                                          [0.1, 0.4, 0.7, 0.9], 0.5)
     responses = {
+        "/api/ai/status": {"configured": False},
         "/api/datasets": {"datasets": [{"dataset_id": "nyc311", "event_name": "service request", "crs": "EPSG:32618"}]},
         "/api/health": {"status": "ok", "model_available": True},
         "/api/analytics/summary": {
@@ -73,3 +74,19 @@ def test_dashboard_renders_advanced_artifacts(monkeypatch):
     assert "/api/features/sample?dataset=chicago311" in requests_made
     assert all("?dataset=chicago311" in path for path in requests_made if path != "/api/datasets")
     assert app.number_input[0].value == 450.0
+
+    sent = []
+
+    def fake_post(base, path, payload, timeout):
+        sent.append((path, payload))
+        return {"summary": "Recorded event evidence.", "status": "fallback",
+                "provider_error": "not_configured", "citations": [],
+                "evidence_used": {"facts": []}}
+
+    monkeypatch.setattr("dashboard.api_client.post_json", fake_post)
+    next(box for box in app.selectbox if box.label == "Analysis topic").select("trends").run(timeout=30)
+    next(button for button in app.button if button.label == "Ask GeoPulse").click().run(timeout=30)
+    assert not app.exception
+    assert sent[0][0] == "/api/ai/ask?dataset=chicago311"
+    assert sent[0][1]["topic"] == "trends"
+    assert any("Local evidence fallback" in warning.value for warning in app.warning)

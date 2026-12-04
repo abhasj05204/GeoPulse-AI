@@ -6,6 +6,7 @@ import streamlit as st
 from dotenv import load_dotenv
 from urllib.parse import urlencode
 
+from dashboard.analyst_view import render_analyst
 from dashboard.api_client import api_base_url, get_json, post_json
 from dashboard.ml_charts import evaluation_charts, shap_global_chart, shap_local_chart
 
@@ -208,19 +209,7 @@ with tabs[3]:
             st.error(f"Location prediction unavailable: {exc}")
 
 with tabs[4]:
-    st.subheader("GeoPulse AI analyst")
-    question = st.text_input("Ask about current risk zones, trends, or model performance")
-    if st.button("Ask GeoPulse"):
-        if not question.strip():
-            st.warning("Enter a question first.")
-        else:
-            try:
-                answer = post("/api/ai/ask", {"question": question}, timeout=60)
-                st.write(answer["summary"])
-                with st.expander("View evidence supplied to the model"):
-                    st.json(answer["evidence_used"])
-            except requests.RequestException as exc:
-                st.error(f"AI analyst unavailable: {exc}")
+    render_analyst(dataset_id, get, post)
 
 
 with tabs[5]:
