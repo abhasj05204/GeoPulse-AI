@@ -13,7 +13,7 @@ from geopulse.data.nyc311 import (
 from geopulse.data.quality import inspect_source, write_audit
 from geopulse.features.panel import build_panels
 from geopulse.spatial.projection import DEFAULT_CRS
-from geopulse.models.optimize import optimize_hist_gradient_boosting
+from geopulse.models.optimize import optimize_hist_gradient_boosting, optimize_random_forest
 from geopulse.models.train import train_models
 
 
@@ -96,7 +96,15 @@ def main():
         if args.tune
         else None
     )
-    print(train_models(panel, tuned_params=tuned, spatial_metadata=metadata, horizon_days=args.horizon_days))
+    rf_params = (
+        optimize_random_forest(panel, args.trials, horizon_days=args.horizon_days)["best_params"]
+        if args.tune
+        else None
+    )
+    print(train_models(
+        panel, tuned_params=tuned, rf_params=rf_params,
+        spatial_metadata=metadata, horizon_days=args.horizon_days,
+    ))
 
 
 if __name__ == "__main__":
