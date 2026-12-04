@@ -1,4 +1,5 @@
 import hashlib
+from math import floor
 import json
 
 import pandas as pd
@@ -14,9 +15,11 @@ import backend.services.models as models
 @pytest.fixture
 def spatial_artifacts(tmp_path, monkeypatch):
     x, y = Transformer.from_crs("EPSG:4326", "EPSG:32643", always_xy=True).transform(75.86, 22.72)
+    cx, cy = floor(x / 1000), floor(y / 1000)
+    x, y = (cx + 0.5) * 1000, (cy + 0.5) * 1000
     snapshot = tmp_path / "inference_snapshot.csv"
     pd.DataFrame({
-        "cx": [1], "cy": [2], "created_date": ["2025-01-11"],
+        "cx": [cx], "cy": [cy], "created_date": ["2025-01-11"],
         "x_km": [x / 1000], "y_km": [y / 1000], "count_7d": [3],
     }).to_csv(snapshot, index=False)
     metadata = {
@@ -54,8 +57,12 @@ def test_risk_api_uses_latest_snapshot_and_correct_crs(spatial_artifacts):
     assert data["forecast_start"] == "2025-01-12"
     assert data["forecast_end"] == "2025-01-16"
     assert data["horizon_days"] == 5
-    assert data["cells"][0]["longitude"] == pytest.approx(75.86)
-    assert data["cells"][0]["latitude"] == pytest.approx(22.72)
+    x, y = Transformer.from_crs("EPSG:4326", "EPSG:32643", always_xy=True).transform(75.86, 22.72)
+    lon, lat = Transformer.from_crs("EPSG:32643", "EPSG:4326", always_xy=True).transform(
+        (floor(x / 1000) + 0.5) * 1000, (floor(y / 1000) + 0.5) * 1000
+    )
+    assert data["cells"][0]["longitude"] == pytest.approx(lon)
+    assert data["cells"][0]["latitude"] == pytest.approx(lat)
 
 
 def test_risk_api_rejects_tampered_snapshot(spatial_artifacts):
@@ -110,3 +117,13 @@ def test_risk_pagination_and_filter(spatial_artifacts):
     assert response.json()["cells"] == []
     assert client.get("/api/risks?limit=0").status_code == 422
     assert client.get("/api/risks?offset=1").json()["cells"] == []
+
+
+def test_grid_geometry_rejects_misaligned_centres():
+    from backend.services.spatial import validate_grid_geometry
+
+    frame = pd.DataFrame({"cx": [1], "cy": [2], "x_km": [1.5], "y_km": [2.5]})
+    validate_grid_geometry(frame, {"cell_size_m": 1000})
+    frame.loc[0, "x_km"] = 3.5
+    with pytest.raises(ValueError, match="centres"):
+        validate_grid_geometry(frame, {"cell_size_m": 1000})
