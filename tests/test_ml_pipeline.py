@@ -1,5 +1,8 @@
 """Exercise the actual projected-event to trained-probability pipeline."""
+import json
+
 import numpy as np
+import pytest
 import pandas as pd
 from pyproj import Transformer
 
@@ -31,3 +34,16 @@ def test_projected_events_train_and_predict_latest_cells(tmp_path):
     result = predictor.predict(latest.to_dict(orient="records"))
     assert len(result) == len(latest)
     assert all(0 <= row["recurrence_probability"] <= 1 for row in result)
+    assert "xgboost" in report["metrics"]
+    assert report["anomaly_detection"]["holdout_rows"] == report["test_rows"]
+    curves = json.loads((tmp_path / "evaluation_curves.json").read_text())
+    assert sum(map(sum, curves["confusion_matrix"])) == report["test_rows"]
+    shap_report = json.loads((tmp_path / "shap_importance.json").read_text())
+    assert shap_report["max_additivity_error"] < 1e-6
+    row = latest.to_dict(orient="records")[0]
+    explanation = predictor.explain(row)
+    assert explanation["predicted_probability"] == pytest.approx(result[0]["recurrence_probability"])
+    assert explanation["additivity_error"] < 1e-6
+    anomaly = predictor.anomalies([row])[0]
+    assert isinstance(anomaly["is_anomaly"], bool)
+    assert np.isfinite(anomaly["anomaly_score"])
