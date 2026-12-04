@@ -57,7 +57,7 @@ with st.sidebar:
     except requests.RequestException:
         st.warning("Dataset health unavailable.")
     st.divider()
-    page = st.radio("Workspace", list(PAGES), label_visibility="collapsed")
+    page = st.radio("Workspace", list(PAGES), label_visibility="collapsed", key="workspace")
     st.divider()
     st.button("Refresh data", help="Reload the selected workspace from the API.")
     st.caption("Research portfolio · Historical evidence")

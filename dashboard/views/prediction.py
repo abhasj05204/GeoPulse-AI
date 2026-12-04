@@ -16,14 +16,18 @@ def render_prediction(session):
         st.info("Train this dataset before generating predictions.")
         return
     st.caption(f"Feature snapshot: {sample['as_of']}. These are historical estimates, not live forecasts.")
-    mode = st.radio("Prediction mode", ["Geographic location", "Engineered features"], horizontal=True)
+    mode = st.radio("Prediction mode", ["Geographic location", "Engineered features"], horizontal=True,
+                    key=f"prediction_mode_{dataset_id}")
     if mode == "Geographic location":
+        lat_key, lon_key = f"prediction_lat_{dataset_id}", f"prediction_lon_{dataset_id}"
+        st.session_state.setdefault(lat_key, float(sample["latitude"]))
+        st.session_state.setdefault(lon_key, float(sample["longitude"]))
         with st.form(f"location_prediction_{dataset_id}"):
             left, right = st.columns(2)
             latitude = left.number_input("Latitude", min_value=-90.0, max_value=90.0,
-                                         value=float(sample["latitude"]), format="%.6f")
+                                         format="%.6f", key=lat_key)
             longitude = right.number_input("Longitude", min_value=-180.0, max_value=180.0,
-                                           value=float(sample["longitude"]), format="%.6f")
+                                           format="%.6f", key=lon_key)
             include = st.checkbox("Include SHAP explanation", value=True)
             submitted = st.form_submit_button("Estimate risk at coordinates", type="primary")
         if submitted:

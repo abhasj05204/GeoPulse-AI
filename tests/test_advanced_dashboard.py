@@ -84,6 +84,11 @@ def test_dashboard_renders_advanced_artifacts(monkeypatch):
     assert len(app.get("plotly_chart")) == 1
     next(box for box in app.selectbox if box.label == "Map layer").select("Probability-weighted density").run(timeout=30)
     assert not app.exception
+    next(button for button in app.button if button.label == "Open cell prediction").click().run(timeout=30)
+    assert not app.exception
+    assert app.sidebar.radio[0].value == "Risk Prediction"
+    assert next(field for field in app.number_input if field.label == "Latitude").value == 40.7
+    assert next(field for field in app.number_input if field.label == "Longitude").value == -73.9
     visit("Hotspot Detection")
     visit("Anomaly Detection")
     next(box for box in app.checkbox if box.label == "Show flagged cells only").check().run(timeout=30)

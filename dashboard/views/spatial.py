@@ -6,6 +6,13 @@ import streamlit as st
 from dashboard.maps import point_map, risk_map
 from dashboard.theme import chart, metrics
 
+def open_prediction(dataset_id, latitude, longitude):
+    st.session_state["workspace"] = "Risk Prediction"
+    st.session_state[f"prediction_mode_{dataset_id}"] = "Geographic location"
+    st.session_state[f"prediction_lat_{dataset_id}"] = float(latitude)
+    st.session_state[f"prediction_lon_{dataset_id}"] = float(longitude)
+
+
 MAP_STYLES = {"Dark": "carto-darkmatter", "Light": "carto-positron", "Street": "open-street-map"}
 
 
@@ -33,6 +40,15 @@ def render_risk(session):
         return
     with st.container(border=True):
         chart(risk_map(frame, mode=mode, style=style), "risk_map", height=560)
+    with st.container(border=True):
+        st.subheader("Inspect a known cell")
+        rows = frame.reset_index(drop=True)
+        index = st.selectbox("Grid cell", list(range(len(rows))),
+                             format_func=lambda i: f"({rows.iloc[i].cx}, {rows.iloc[i].cy}) · {rows.iloc[i].recurrence_probability:.1%}",
+                             key=f"risk_cell_{session.dataset_id}")
+        cell = rows.iloc[index]
+        st.button("Open cell prediction", type="primary", on_click=open_prediction,
+                  args=(session.dataset_id, cell.latitude, cell.longitude))
     st.dataframe(frame, hide_index=True, use_container_width=True)
     st.download_button("Download displayed risk cells", frame.to_csv(index=False),
                        file_name=f"{session.dataset_id}-risk-cells.csv", mime="text/csv")
