@@ -1,7 +1,8 @@
 """Bounded request contracts for public analytical endpoints."""
-from typing import Annotated
+from datetime import date
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StringConstraints, model_validator
 
 Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -38,6 +39,24 @@ class AnalystRequest(RequestModel):
 
 class AnalystQuestionRequest(RequestModel):
     question: Question
+    topic: Literal["auto", "risk", "trends", "model", "importance", "anomalies", "location"] = "auto"
+    start: date | None = None
+    end: date | None = None
+    location: Coordinate | None = None
+
+    @model_validator(mode="after")
+    def validate_scope(self):
+        if self.start and self.end and self.start > self.end:
+            raise ValueError("Start date must not follow end date")
+        if (self.start or self.end) and self.topic not in ("auto", "trends"):
+            raise ValueError("Date filters apply only to historical trends")
+        if self.location is not None and (self.start or self.end):
+            raise ValueError("Location prediction uses the saved snapshot, not historical date filters")
+        if self.location is not None and self.topic not in ("auto", "location"):
+            raise ValueError("Coordinates apply only to location explanations")
+        if self.topic == "location" and self.location is None:
+            raise ValueError("Location explanations require coordinates")
+        return self
 
 
 class LocationPredictionRequest(Coordinate):
