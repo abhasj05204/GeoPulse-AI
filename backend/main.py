@@ -32,10 +32,18 @@ def create_app():
 
 async def validation_error(request: Request, exc: RequestValidationError):
     # Return useful field diagnostics without reflecting arbitrary input or secrets.
-    errors = [
-        {"loc": list(error["loc"]), "msg": error["msg"], "type": error["type"]}
-        for error in exc.errors()
-    ]
+    errors = []
+    for error in exc.errors():
+        kind = error["type"]
+        # Unknown field names and dictionary keys are user-controlled too.
+        location = list(error["loc"])
+        if kind == "extra_forbidden":
+            location = location[:-1] + ["<unknown field>"]
+        if "features" in location:
+            index = location.index("features")
+            location = location[:index + 1]
+        errors.append({"loc": location, "msg": error["msg"] if kind != "extra_forbidden"
+                       else "Unexpected field", "type": kind})
     return JSONResponse(status_code=422, content={"detail": errors})
 
 
@@ -43,23 +51,29 @@ async def request_logging(request: Request, call_next):
     started = time.perf_counter()
     request_id = uuid4().hex
     dataset_id = request.query_params.get("dataset", "nyc311")
-    selected = dataset_id if dataset_id in _dataset_ids() else None
-    token = _dataset.set(selected or "nyc311")
+    selected = None
+    token = _dataset.set("nyc311")
     try:
+        selected = dataset_id if dataset_id in _dataset_ids() else None
+        _dataset.set(selected or "nyc311")
         if selected is None:
             response = JSONResponse(status_code=404, content={"detail": "Unknown dataset"})
         else:
             response = await call_next(request)
     except Exception:
-        logger.exception("request_failed request_id=%s method=%s dataset=%s",
-                         request_id, request.method, selected)
+        logger.error("request_failed request_id=%s method=%s dataset=%s",
+                     request_id, request.method, selected)
         response = JSONResponse(status_code=500, content={"detail": "Internal server error"})
     finally:
         _dataset.reset(token)
     response.headers["X-Request-ID"] = request_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Cache-Control"] = "no-store"
     logger.info(
         "request_complete request_id=%s method=%s path=%s dataset=%s status=%s duration_ms=%.1f",
-        request_id, request.method, request.url.path, selected or "unknown", response.status_code,
+        request_id, request.method, getattr(request.scope.get("route"), "path", "unmatched"),
+        selected or "unknown", response.status_code,
         (time.perf_counter() - started) * 1000,
     )
     return response

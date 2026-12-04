@@ -27,3 +27,30 @@ def test_unexpected_error_is_sanitized():
     assert response.status_code == 500
     assert response.json() == {"detail": "Internal server error"}
     assert response.headers["X-Request-ID"]
+
+
+def test_unknown_fields_and_unmatched_paths_are_not_reflected(caplog):
+    import logging
+
+    caplog.set_level(logging.INFO, logger="geopulse.api")
+    client = TestClient(create_app())
+    response = client.post("/api/ai/ask", json={"question": "hello", "private-secret": 1})
+    assert response.status_code == 422
+    assert "private-secret" not in response.text
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    client.get("/private-path-token")
+    assert "private-path-token" not in " ".join(
+        record.message for record in caplog.records if record.name == "geopulse.api"
+    )
+
+
+def test_registry_failure_is_correlated_and_sanitized(monkeypatch):
+    def broken():
+        raise OSError("private filesystem location")
+
+    monkeypatch.setattr("backend.main._dataset_ids", broken)
+    response = TestClient(create_app()).get("/api/health")
+    assert response.status_code == 500
+    assert response.headers["X-Request-ID"]
+    assert "private filesystem" not in response.text
