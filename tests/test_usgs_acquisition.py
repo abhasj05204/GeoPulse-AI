@@ -41,3 +41,13 @@ def test_empty_catalogue_rejected(tmp_path, monkeypatch):
         columns=["time", "id", "type", "latitude", "longitude", "mag"]))
     with pytest.raises(ValueError, match="no matching events"):
         download_usgs_socal(tmp_path / "empty.csv", date(2024, 1, 1), date(2024, 1, 2))
+
+
+def test_catalogue_profile_rejects_magnitude_outside_scope(tmp_path):
+    path = tmp_path / "events.csv"
+    pd.DataFrame({
+        "time": ["2024-01-01T12:00:00Z"], "id": ["event"],
+        "type": ["earthquake"], "latitude": [34.0], "longitude": [-117.0], "mag": [1.5],
+    }).to_csv(path, index=False)
+    with pytest.raises(ValueError, match="magnitude"):
+        inspect_source(path, USGS_SOCAL)

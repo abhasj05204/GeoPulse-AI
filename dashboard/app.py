@@ -12,7 +12,7 @@ from dashboard.ml_charts import evaluation_charts, shap_global_chart, shap_local
 load_dotenv()
 st.set_page_config(page_title="GeoPulse AI", page_icon="🗺️", layout="wide")
 st.title("GeoPulse AI")
-st.caption("Predict. Prioritize. Prevent. · Geospatial complaint recurrence intelligence")
+st.caption("Predict. Prioritize. Prevent. · Geospatial recorded-event recurrence intelligence")
 api = api_base_url()
 
 
@@ -34,6 +34,8 @@ try:
     dataset_id = st.sidebar.selectbox("Dataset", list(choices), format_func=lambda key: key)
     selected = choices[dataset_id]
     st.caption(f"Dataset: {dataset_id} · {selected['event_name']} · {selected.get('crs') or 'Unspecified CRS'}")
+    if dataset_id == "usgs_socal":
+        st.warning("Historical catalogue recurrence experiment only. Not an earthquake forecast, hazard map or safety alert.")
     health = get("/api/health")
     a, b = st.columns(2)
     a.metric("API", health["status"])
@@ -106,7 +108,7 @@ with tabs[1]:
         if risks.get("forecast_start"):
             st.caption(f"Forecast: {risks['forecast_start']} to {risks['forecast_end']} · {risks['horizon_days']} days")
         if risks.get("sampling_method", "unknown") != "full_geocoded":
-            st.info("Estimates are based on sampled or unverified source coverage, not a complete complaint census.")
+            st.info("Estimates describe recorded events within the selected source coverage, not a complete inventory of real-world events.")
         if not risk.empty:
             fig = px.scatter_mapbox(
                 risk, lat="latitude", lon="longitude", color="risk_level", size="risk_score",
@@ -119,7 +121,7 @@ with tabs[1]:
         st.info(f"Risk map unavailable until data and model artifacts are generated. ({exc})")
 
 with tabs[2]:
-    st.subheader("Explore complaint locations with DBSCAN")
+    st.subheader("Explore event locations with DBSCAN")
     upload = st.file_uploader("Upload CSV with latitude and longitude", type=["csv"], key="geo")
     if upload:
         data = pd.read_csv(upload)

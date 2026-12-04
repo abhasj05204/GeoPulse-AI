@@ -76,6 +76,8 @@ def main():
         if args.complaint_types
         else None
     )
+    if profile.dataset_id == "usgs_socal" and categories is not None and {value.casefold() for value in categories} != {"earthquake"}:
+        raise ValueError("USGS earthquake profile cannot change the event category")
     if profile.dataset_id == "nyc311":
         clean = filter_infrastructure_complaints(clean, categories)
     else:

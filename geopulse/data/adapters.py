@@ -47,6 +47,9 @@ def read_events(path: str | Path, profile: DatasetProfile) -> pd.DataFrame:
     else:
         raise ValueError("Supported input formats: CSV and Point GeoJSON")
 
+    if profile.dataset_id == "usgs_socal":
+        if "mag" not in frame or not pd.to_numeric(frame["mag"], errors="coerce").ge(2.0).fillna(False).all():
+            raise ValueError("USGS profile requires magnitude >= 2.0 for every record")
     missing = {mapping[key] for key in REQUIRED} - set(frame.columns)
     if missing:
         raise ValueError(f"Missing mapped source columns: {sorted(missing)}")
