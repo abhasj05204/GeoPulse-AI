@@ -29,3 +29,7 @@ backend/cache.py         bounded thread-safe file-fingerprint LRU cache
 ```
 
 The dataset context is request-local; the model cache uses the resolved model path, not a global current model. Coordinate inference uses verified snapshot rows and refuses unknown cells. Liveness is independent of model availability, while readiness checks required inference and evaluation artifacts. Existing URLs remain stable, with new metadata, readiness and coordinate endpoints. Logs include request ID, method, path, dataset, status and duration, without request bodies or query-string content. The API remains a research/portfolio service and is not an operational hazard alert system.
+
+## Read-only GenAI evidence selection (Phase 8)
+
+`backend/services/analyst.py` retrieves topic-specific data from the selected dataset's existing services. `geopulse/genai/facts.py` derives deterministic statements, `grounding.py` bounds the inventory and validates selected IDs, and `provider.py` handles stateless Gemini transport. The server renders only its own factual statements; the provider cannot change model inputs, artifacts, predictions or numerical values. `dashboard/analyst_view.py` exposes topic/date/location controls, source references and separate fallback/insufficient states. The analyst performs no arbitrary code execution or autonomous actions.
