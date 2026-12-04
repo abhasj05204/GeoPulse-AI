@@ -79,6 +79,7 @@ def model_info():
         "decision_threshold": predictor.decision_threshold,
         "risk_thresholds": predictor.risk_thresholds,
         "spatial_metadata": predictor.spatial_metadata,
+        "calibration": predictor.calibration,
     }
 
 

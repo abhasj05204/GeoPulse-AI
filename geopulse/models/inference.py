@@ -13,6 +13,7 @@ class RecurrencePredictor:
 
         artifact = joblib.load(path)
         self.spatial_metadata = artifact.get("spatial_metadata")
+        self.calibration = artifact.get("calibration")
         self.model = artifact["model"]
         self.model_name = artifact["model_name"]
         self.features = artifact["feature_columns"]

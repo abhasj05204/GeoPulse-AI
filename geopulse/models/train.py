@@ -11,12 +11,10 @@ from sklearn.impute import SimpleImputer
 from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
-    average_precision_score,
     brier_score_loss,
     f1_score,
     precision_score,
     recall_score,
-    roc_auc_score,
 )
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
@@ -78,14 +76,11 @@ def train_models(
             "precision_at_0_5": float(precision_score(yte, pred, zero_division=0)),
             "recall_at_0_5": float(recall_score(yte, pred, zero_division=0)),
             "f1_at_0_5": float(f1_score(yte, pred, zero_division=0)),
-            "pr_auc": float(average_precision_score(yte, prob)),
-            "brier_score": float(brier_score_loss(yte, prob)),
+            **probability_metrics(yte, prob),
             "cv_pr_auc_mean": float(np.mean(cv)) if cv else None,
             "cv_pr_auc_std": float(np.std(cv)) if cv else None,
             "cv_folds": len(cv),
         }
-        if yte.nunique() == 2:
-            metrics["roc_auc"] = float(roc_auc_score(yte, prob))
         reports[name] = metrics
 
     valid_models = [name for name, m in reports.items() if m["cv_pr_auc_mean"] is not None]
@@ -110,8 +105,8 @@ def train_models(
         "oof_rows": len(oof_y),
         "raw_holdout_brier": float(brier_score_loss(yte, raw_probability)),
         "calibrated_holdout_brier": float(brier_score_loss(yte, probability)),
-        "raw_holdout_pr_auc": float(average_precision_score(yte, raw_probability)),
-        "calibrated_holdout_pr_auc": float(average_precision_score(yte, probability)),
+        "raw_holdout_pr_auc": probability_metrics(yte, raw_probability)["pr_auc"],
+        "calibrated_holdout_pr_auc": probability_metrics(yte, probability)["pr_auc"],
         "threshold_data": "same development OOF rows as calibration; holdout untouched",
     }
     predicted = probability >= decision_threshold
@@ -126,8 +121,7 @@ def train_models(
     baseline = {
         "positive_rate_train": float(ytr.mean()),
         "positive_rate_test": float(yte.mean()),
-        "pr_auc": float(average_precision_score(yte, baseline_prob)),
-        "brier_score": float(brier_score_loss(yte, baseline_prob)),
+        **probability_metrics(yte, baseline_prob),
     }
 
     historical = historical_frequency_probability(test["mean_daily_30d"], horizon_days)
@@ -185,6 +179,7 @@ def train_models(
         "selected_model_operating_metrics": operating,
         "selected_model_probability_metrics": selected_probability_metrics,
         "spatial_validation": spatial_validation,
+        "calibration": calibration,
         "risk_thresholds": risk_thresholds,
     }
     (out / "evaluation.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
