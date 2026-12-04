@@ -21,7 +21,7 @@ pythonpath = ["."]
 addopts = "-q"
 
 [project.optional-dependencies]
-dev = ["ruff>=0.11,<1", "coverage>=7.6,<8"]
+dev = ["pytest>=9.0.3,<10", "ruff>=0.11,<1", "coverage>=7.6,<8"]
 
 [tool.ruff]
 target-version = "py311"
