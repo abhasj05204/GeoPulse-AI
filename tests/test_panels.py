@@ -59,3 +59,14 @@ def test_training_population_does_not_use_future_cell_discovery():
     assert training.loc[training.cx == 586, "created_date"].min() == pd.Timestamp("2025-01-03")
     assert len(history) == 20
     assert len(latest) == 2
+
+
+def test_labelling_rejects_gaps_and_orders_shuffled_history():
+    from geopulse.features.panel import label_panel
+
+    expected, history, _ = build_panels(sample_events(), 1000, 3)
+    pd.testing.assert_frame_equal(expected, label_panel(history.sample(frac=1, random_state=4), 3))
+    with pytest.raises(ValueError, match="consecutive"):
+        label_panel(history.drop(index=2), 3)
+    with pytest.raises(ValueError, match="duplicate"):
+        label_panel(pd.concat([history, history.iloc[[0]]]), 3)
