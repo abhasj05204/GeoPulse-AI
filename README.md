@@ -108,3 +108,7 @@ FastAPI now exposes tagged modular routes, dataset metadata and readiness checks
 ### Grounded generative AI analyst
 
 Ask questions about dataset-specific risk zones, recorded trends, model evaluation, feature importance, unusual activity and exact known grid cells. Gemini selects evidence IDs; GeoPulse validates the selection and renders deterministic facts with citations and mandatory limitations. Without an available Gemini provider, a labelled local evidence fallback remains usable. See [GenAI integration](docs/genai.md) for configuration, verification and interpretation limits.
+
+### GeoPulse Intelligence Studio
+
+The redesigned Streamlit dashboard provides ten dedicated workspaces, a dark glassmorphism theme, dataset-aware navigation, MapLibre risk and anomaly maps, CSV/Point GeoJSON clustering, coordinate predictions, temporal filters, ML diagnostics and grounded AI explanations. See [dashboard usage and interpretation](docs/dashboard.md). The active view is rendered on demand; the backend remains the source of analytical results.
