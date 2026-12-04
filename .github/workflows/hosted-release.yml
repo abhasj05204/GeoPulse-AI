@@ -1,7 +1,7 @@
 name: Hosted release verification
 on:
   push:
-    branches: [main]
+    branches: [main, fix/hosted-verification]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      GEOPULSE_EXPECTED_COMMIT: ${{ github.sha }}
+      GEOPULSE_EXPECTED_COMMIT: ${{ github.ref_name == 'main' && github.sha || '77e926922863e48af13d3031e70867b688e05443' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

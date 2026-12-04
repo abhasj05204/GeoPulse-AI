@@ -44,6 +44,7 @@ def wait_for_release():
 
 
 def main():
+    expect.set_options(timeout=120000)
     wait_for_release()
     catalog = {item["dataset_id"]: item for item in get("datasets")["datasets"]}
     for dataset in ("nyc311", "usgs_socal"):
@@ -72,6 +73,7 @@ def main():
         page = browser.new_page(viewport={"width": 1440, "height": 1000})
         page.set_default_timeout(120000)
         page.goto(DASHBOARD, wait_until="domcontentloaded", timeout=120000)
+        # Public Streamlit initialization can take longer than Playwright's default assertion timeout.
         sidebar = page.get_by_test_id("stSidebar")
         expect(sidebar.get_by_text("GEOSPATIAL INTELLIGENCE STUDIO")).to_be_visible()
         pages = [
