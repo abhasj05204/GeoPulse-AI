@@ -4,6 +4,7 @@ on:
     branches: [feat/phase-9-dashboard]
     paths:
       - '.github/workflows/dashboard-browser.yml'
+      - 'scripts/smoke_dashboard_browser.py'
   workflow_dispatch:
 permissions:
   contents: read
