@@ -1,4 +1,6 @@
 """Dataset overview and source-quality explorer."""
+import json
+
 import pandas as pd
 import plotly.express as px
 import requests
@@ -74,6 +76,6 @@ def render_dataset(session):
         st.text("Cohort categories: " + (", ".join(map(str, categories)) if categories else "Not reported"))
     with st.expander("Source audit and reproducibility metadata"):
         st.json(result)
-    st.download_button("Download dataset metadata", pd.Series(result).to_json(indent=2),
+    st.download_button("Download dataset metadata", json.dumps(result, indent=2, ensure_ascii=False),
                        file_name=f"{session.dataset_id}-metadata.json", mime="application/json")
     st.caption("Training custom CSV/Point GeoJSON datasets remains a CLI operation. The dashboard explores existing audited artifacts.")

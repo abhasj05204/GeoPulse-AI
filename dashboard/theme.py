@@ -95,7 +95,7 @@ def chart(figure, key, *, height=380):
         height=height, legend={"bgcolor": "rgba(0,0,0,0)"},
         hoverlabel={"bgcolor": "#18283f", "font_color": "#f0f7ff"},
     )
-    figure.update_xaxes(gridcolor="#a4c4fa19", zerolinecolor="#a4c4fa35")
-    figure.update_yaxes(gridcolor="#a4c4fa19", zerolinecolor="#a4c4fa35")
+    figure.update_xaxes(gridcolor="rgba(164,196,250,0.10)", zerolinecolor="rgba(164,196,250,0.21)")
+    figure.update_yaxes(gridcolor="rgba(164,196,250,0.10)", zerolinecolor="rgba(164,196,250,0.21)")
     st.plotly_chart(figure, key=key, theme=None, use_container_width=True,
                     config={"displaylogo": False, "responsive": True})
