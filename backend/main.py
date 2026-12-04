@@ -1,6 +1,4 @@
 """FastAPI service for inference, analytics, hotspots, and grounded GenAI."""
-import hashlib
-import io
 import json
 import logging
 import os
@@ -16,7 +14,8 @@ from backend.core import _dataset, _paths, _dataset_ids
 from geopulse.genai.analyst import summarize
 from backend.services.models import _predictor
 from geopulse.spatial.hotspots import detect_hotspots
-from geopulse.spatial.projection import cell_centers
+from backend.services.spatial import _spatial_snapshot
+from backend.services.artifacts import read_json, read_panel
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO").upper(),
@@ -102,7 +101,7 @@ def performance():
     path = _paths().artifacts / "evaluation.json"
     if not path.exists():
         raise HTTPException(503, "Evaluation report not found; train a model first")
-    return json.loads(path.read_text(encoding="utf-8"))
+    return read_json(path)
 
 
 @app.get("/api/explain")
@@ -110,14 +109,14 @@ def explain():
     path = _paths().artifacts / "feature_importance.json"
     if not path.exists():
         raise HTTPException(503, "Feature importance report not found; train a model first")
-    return json.loads(path.read_text(encoding="utf-8"))
+    return read_json(path)
 
 
 def _advanced_report(filename: str):
     path = _paths().artifacts / filename
     if not path.exists():
         raise HTTPException(503, "Advanced model report missing; retrain the model")
-    return json.loads(path.read_text(encoding="utf-8"))
+    return read_json(path)
 
 
 @app.get("/api/evaluation/curves")
@@ -147,14 +146,12 @@ def explain_prediction(payload: PredictionRequest):
 
 @app.get("/api/analytics/summary")
 def analytics_summary():
-    import pandas as pd
-
     path = _paths().processed / "cell_day_panel.csv"
     if not path.exists():
         raise HTTPException(503, "Processed panel not found; run the training pipeline first")
-    df = pd.read_csv(path)
+    df = read_panel(path, ("created_date", "count", "cx", "cy"))
     observed = _paths().processed / "observed_panel.csv"
-    history = pd.read_csv(observed) if observed.exists() else df
+    history = read_panel(observed, ("created_date", "count")) if observed.exists() else df
     return {
         "dataset_id": _dataset.get(),
         "observed_rows": len(history),
@@ -176,50 +173,13 @@ def analytics_trends():
     if not path.exists():
         raise HTTPException(503, "Processed panel not found; run the training pipeline first")
     observed = _paths().processed / "observed_panel.csv"
-    df = pd.read_csv(observed if observed.exists() else path)
+    df = read_panel(observed if observed.exists() else path, ("created_date", "count"))
     daily = df.groupby("created_date", as_index=False)["count"].sum().sort_values("created_date")
     return {
         "dataset_id": _dataset.get(),
         "daily": daily.rename(columns={"count": "complaint_count"}).to_dict(orient="records"),
         "data_scope": "observed" if observed.exists() else "labelled",
     }
-
-
-def _spatial_snapshot():
-    import pandas as pd
-
-    snapshot_path = _paths().processed / "inference_snapshot.csv"
-    metadata_path = _paths().processed / "spatial_metadata.json"
-    if not snapshot_path.exists() or not metadata_path.exists() or not _paths().model.exists():
-        raise HTTPException(503, "Spatial snapshot or model missing; rerun the training pipeline")
-
-    try:
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-        predictor = _predictor()
-        if predictor.spatial_metadata != metadata:
-            raise ValueError("Model and spatial snapshot metadata do not match")
-        contents = snapshot_path.read_bytes()
-        if hashlib.sha256(contents).hexdigest() != metadata["snapshot_sha256"]:
-            raise ValueError("Inference snapshot fingerprint does not match")
-        latest = pd.read_csv(io.BytesIO(contents))
-        latest["created_date"] = pd.to_datetime(latest.created_date)
-        if (
-            latest.empty
-            or latest.created_date.isna().any()
-            or latest.created_date.nunique() != 1
-            or latest.created_date.max().date().isoformat() != metadata["as_of"]
-            or latest.duplicated(["cx", "cy"]).any()
-        ):
-            raise ValueError("Invalid inference snapshot dates or cells")
-        lon, lat = cell_centers(latest, metadata["crs"])
-        as_of = pd.Timestamp(metadata["as_of"])
-        horizon_days = int(metadata["horizon_days"])
-        if horizon_days <= 0 or as_of != pd.Timestamp(metadata["observed_through"]) + pd.Timedelta(days=1):
-            raise ValueError("Invalid inference date or horizon metadata")
-    except (ValueError, KeyError, TypeError, FileNotFoundError) as exc:
-        raise HTTPException(503, f"Invalid spatial artifacts: {exc}; rerun training") from exc
-
-    return predictor, latest, metadata, lon, lat, as_of, horizon_days
 
 
 @app.get("/api/risks")
