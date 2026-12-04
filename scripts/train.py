@@ -56,6 +56,8 @@ def main():
 
     path = args.input
     if path is None and profile.dataset_id == "usgs_socal":
+        if not args.full:
+            parser.error("USGS catalogue acquisition requires --full for the fixed query scope")
         path = download_usgs_socal(paths.raw / "usgs_socal.csv", date.fromisoformat(args.start), date.fromisoformat(args.end))
     if path is None:
         downloaders = {"nyc311": download_nyc311, "chicago311": download_chicago311}
