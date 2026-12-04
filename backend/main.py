@@ -9,7 +9,7 @@ from math import isfinite
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from backend.schemas import PredictionRequest, HotspotRequest, AnalystRequest, AnalystQuestionRequest
 
 from geopulse.data.profiles import PROFILES
 from backend.core import _dataset, _paths, _dataset_ids
@@ -82,26 +82,6 @@ async def request_logging(request: Request, call_next):
         (time.perf_counter() - started) * 1000,
     )
     return response
-
-
-class PredictionRequest(BaseModel):
-    features: dict[str, float] = Field(...)
-
-
-class HotspotRequest(BaseModel):
-    points: list[dict] = Field(..., min_length=2, max_length=10000)
-    eps_m: float = 500
-    min_samples: int = 10
-    crs: str | None = None
-
-
-class AnalystRequest(BaseModel):
-    question: str = Field(..., min_length=1, max_length=1000)
-    evidence: dict = Field(...)
-
-
-class AnalystQuestionRequest(BaseModel):
-    question: str = Field(..., min_length=1, max_length=1000)
 
 
 @app.get("/api/health")
@@ -340,7 +320,7 @@ def hotspots(payload: HotspotRequest):
         import pandas as pd
 
         result = detect_hotspots(
-            pd.DataFrame(payload.points), payload.eps_m, payload.min_samples, crs=payload.crs
+            pd.DataFrame([point.model_dump() for point in payload.points]), payload.eps_m, payload.min_samples, crs=payload.crs
         )
         return {
             "points": result.to_dict(orient="records"),
