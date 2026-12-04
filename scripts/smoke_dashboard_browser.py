@@ -22,12 +22,16 @@ def main():
             sidebar.get_by_role("combobox").click()
             page.get_by_role("option", name=DATASET.replace("_", " ").upper(), exact=True).click()
 
+        def settled():
+            expect(page.get_by_test_id("stApp")).to_have_attribute("data-test-script-state", "notRunning", timeout=120000)
+            expect(page.get_by_test_id("stException")).to_have_count(0)
+
         def visit(name, title, *, chart=False, screenshot=True):
             sidebar.get_by_text(name, exact=True).click()
             expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
             if chart:
                 expect(page.get_by_test_id("stPlotlyChart").first).to_be_visible()
-            expect(page.get_by_test_id("stException")).to_have_count(0)
+            settled()
             if screenshot:
                 page.screenshot(path=str(OUT / (name.lower().replace(" ", "-") + ".png")))
             print(f"BROWSER_WORKSPACE_PASSED: {name}")
@@ -39,7 +43,8 @@ def main():
         visit("Spatial Intelligence", "Recurrence risk map", chart=True)
         page.get_by_test_id("stSelectbox").filter(has_text="Map layer").get_by_role("combobox").click()
         page.get_by_role("option", name="Probability-weighted density", exact=True).click()
-        expect(page.get_by_test_id("stPlotlyChart").first).to_be_visible()
+        expect(page.get_by_test_id("stPlotlyChart").first.locator("canvas.maplibregl-canvas").first).to_be_visible()
+        settled()
         page.screenshot(path=str(OUT / "risk-density.png"))
         visit("Hotspot Detection", "Discover spatial clusters", screenshot=False)
         page.locator('input[type="file"]').set_input_files({
@@ -52,6 +57,7 @@ def main():
         page.get_by_role("button", name="Run DBSCAN").click()
         expect(page.get_by_text("Noise points", exact=True)).to_be_visible()
         expect(page.get_by_test_id("stPlotlyChart").first).to_be_visible()
+        settled()
         page.screenshot(path=str(OUT / "hotspot-detection.png"))
         visit("Spatial Intelligence", "Recurrence risk map", chart=True, screenshot=False)
         page.get_by_role("button", name="Open cell prediction", exact=True).click()
@@ -61,6 +67,7 @@ def main():
         page.get_by_role("button", name="Estimate risk at coordinates").click()
         expect(page.get_by_text(f"{HORIZON}-day recurrence", exact=True)).to_be_visible(timeout=120000)
         expect(page.get_by_test_id("stPlotlyChart").first).to_be_visible()
+        settled()
         page.screenshot(path=str(OUT / "risk-prediction.png"))
         visit("Anomaly Detection", "Investigate unusual activity", chart=True)
         visit("Temporal Analytics", "Understand recorded activity", chart=True)
@@ -71,6 +78,7 @@ def main():
         page.get_by_role("button", name="Ask GeoPulse", exact=True).click()
         expect(page.get_by_text("Local evidence fallback, not a Gemini-generated answer.", exact=False)).to_be_visible(timeout=120000)
         expect(page.get_by_text("Grounded response", exact=True)).to_be_visible()
+        settled()
         page.screenshot(path=str(OUT / "ai-analyst.png"))
         expect(page.get_by_test_id("stException")).to_have_count(0)
 

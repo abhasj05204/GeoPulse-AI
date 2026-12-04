@@ -32,16 +32,22 @@ def main():
             sidebar.get_by_role("combobox").click()
             page.get_by_role("option", name=DATASET.replace("_", " ").upper(), exact=True).click()
 
+        def settled():
+            expect(page.get_by_test_id("stApp")).to_have_attribute("data-test-script-state", "notRunning", timeout=120000)
+            expect(page.get_by_test_id("stException")).to_have_count(0)
+
         def visit(name, title):
             sidebar.get_by_text(name, exact=True).click()
             expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
-            expect(page.get_by_test_id("stException")).to_have_count(0)
+            settled()
 
         def choose(label, option):
             page.get_by_test_id("stSelectbox").filter(has_text=label).get_by_role("combobox").click()
             page.get_by_role("option", name=option, exact=True).click()
 
         def download(label, filename):
+            expect(page.get_by_role("button", name=label, exact=True)).to_be_visible()
+            settled()
             with page.expect_download() as event:
                 page.get_by_role("button", name=label, exact=True).click()
             result = event.value
@@ -83,8 +89,9 @@ def main():
         page.get_by_text("Show flagged cells only", exact=True).click()
         expected = api("anomalies")["flagged_cells"]
         if expected:
-            rows = list(csv.DictReader(download("Download displayed anomalies", f"{DATASET}-anomalies.csv").open()))
-            assert len(rows) == expected and all(row["is_anomaly"] == "True" for row in rows)
+            label = f"Download flagged anomalies ({expected:,} rows)"
+            rows = list(csv.DictReader(download(label, f"{DATASET}-flagged-anomalies.csv").open()))
+            assert len(rows) == expected and all(row["is_anomaly"] == "True" for row in rows), (len(rows), expected)
         else:
             expect(page.get_by_text("No cells exceed the reference threshold.")).to_be_visible()
         print("INTERACTION_PASSED: anomaly filter")
