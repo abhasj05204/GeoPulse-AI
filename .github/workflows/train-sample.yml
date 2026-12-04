@@ -42,4 +42,5 @@ jobs:
             artifacts/*.joblib
             data/processed/cell_day_panel.csv
             data/processed/source_audit.json
+            data/raw/nyc311.manifest.json
           if-no-files-found: ignore

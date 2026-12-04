@@ -49,7 +49,7 @@ Inspect a raw dataset to verify complaint category values:
 python scripts/inspect_data.py data/raw/nyc311.csv
 ```
 
-Acquire a bounded, month/time-slice-stratified NYC 311 sample and train:
+Acquire a bounded, daily-stratified NYC 311 sample and train:
 
 ```bash
 python scripts/train.py --start 2025-01-01 --end 2025-07-01 --limit 30000 --cell-size-m 1000
@@ -90,3 +90,5 @@ GitHub Actions installs dependencies, installs the package in editable mode, and
 ## Interpretation and limitations
 
 The initial data source and projection are NYC-specific. The model estimates complaint recurrence, not defect severity or engineering risk. Low/Medium/High bands are cohort-relative and not calibrated absolute probabilities. Chronological CV reduces temporal leakage but does not fully remove spatial dependence; spatially blocked evaluation and calibration are still needed before operational use. OSM enrichment is not implemented in this version. Performance metrics must come from a documented real-data run; synthetic test fixtures are not performance evidence.
+
+For data provenance, the downloader saves a SHA-256 acquisition manifest alongside the raw CSV. The training command writes `data/processed/source_audit.json` automatically. Use `--full` instead of `--limit` to acquire all geocoded records over the selected date range. Bounded samples do not establish true zero-event days; see [dataset notes](docs/datasets.md) for limitations.
