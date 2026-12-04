@@ -53,4 +53,11 @@ CHICAGO = DatasetProfile(
     event_name="street infrastructure service request",
     bounds=(-88.0, 41.6, -87.4, 42.1),
 )
-PROFILES = {profile.dataset_id: profile for profile in (NYC, CHICAGO)}
+USGS_SOCAL = DatasetProfile(
+    "usgs_socal", "UTC", "EPSG:32611",
+    columns={"created_date": "time", "unique_key": "id", "complaint_type": "type"},
+    categories=("earthquake",),
+    event_name="catalogued earthquake with magnitude at least 2.0",
+    bounds=(-119.99, 32.0, -114.01, 37.0),
+)
+PROFILES = {profile.dataset_id: profile for profile in (NYC, CHICAGO, USGS_SOCAL)}

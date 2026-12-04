@@ -6,6 +6,7 @@ from datetime import date
 import pandas as pd
 
 from geopulse.data.chicago311 import download_chicago311
+from geopulse.data.usgs import download_usgs_socal
 from geopulse.data.adapters import select_categories
 from geopulse.data.profile_loader import resolve_profile
 from geopulse.data.storage import dataset_paths
@@ -54,6 +55,8 @@ def main():
     paths.artifacts.mkdir(parents=True, exist_ok=True)
 
     path = args.input
+    if path is None and profile.dataset_id == "usgs_socal":
+        path = download_usgs_socal(paths.raw / "usgs_socal.csv", date.fromisoformat(args.start), date.fromisoformat(args.end))
     if path is None:
         downloaders = {"nyc311": download_nyc311, "chicago311": download_chicago311}
         if profile.dataset_id not in downloaders:
