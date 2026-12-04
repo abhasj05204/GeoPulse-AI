@@ -3,10 +3,13 @@ import json
 from fastapi.testclient import TestClient
 
 import backend.main as api
+import backend.core as core
+import backend.routes.spatial as spatial
+import backend.services.models as models
 
 
 def test_advanced_reports_and_missing_artifacts(tmp_path, monkeypatch):
-    monkeypatch.setattr(api, "ARTIFACTS", tmp_path)
+    monkeypatch.setattr(core, "ARTIFACTS", tmp_path)
     client = TestClient(api.app)
     assert client.get("/api/evaluation/curves").status_code == 503
     assert client.get("/api/explain/shap").status_code == 503
@@ -18,9 +21,13 @@ def test_advanced_reports_and_missing_artifacts(tmp_path, monkeypatch):
         assert client.get(endpoint).json() == {"method": "test"}
 
 
-def test_local_explanation_endpoint(monkeypatch):
+def test_local_explanation_endpoint(monkeypatch, tmp_path):
+    model = tmp_path / "model.joblib"
+    model.touch()
+    monkeypatch.setattr(core, "MODEL_PATH", model)
     class Predictor:
         explanation_background = True
+        features = ["count_7d"]
 
         def __init__(self, path):
             pass
@@ -28,7 +35,7 @@ def test_local_explanation_endpoint(monkeypatch):
         def explain(self, row):
             return {"predicted_probability": row["count_7d"] / 10}
 
-    monkeypatch.setattr(api, "RecurrencePredictor", Predictor)
+    monkeypatch.setattr(models, "RecurrencePredictor", Predictor)
     response = TestClient(api.app).post("/api/explain/prediction", json={"features": {"count_7d": 3}})
     assert response.status_code == 200
     assert response.json()["predicted_probability"] == 0.3
@@ -46,7 +53,7 @@ def test_anomaly_endpoint_preserves_spatial_identity(monkeypatch):
 
     frame = pd.DataFrame({"cx": [1, 2], "cy": [3, 4]})
     metadata = {"as_of": "2025-01-11", "observed_through": "2025-01-10"}
-    monkeypatch.setattr(api, "_spatial_snapshot", lambda: (
+    monkeypatch.setattr(spatial, "_spatial_snapshot", lambda: (
         Predictor(), frame, metadata, [75.0, 76.0], [22.0, 23.0], None, 30,
     ))
     response = TestClient(api.app).get("/api/anomalies")

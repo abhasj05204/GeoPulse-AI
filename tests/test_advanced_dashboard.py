@@ -64,7 +64,7 @@ def test_dashboard_renders_advanced_artifacts(monkeypatch):
     assert "Model diagnostics" in [tab.label for tab in app.tabs]
     assert "Anomalies" in [tab.label for tab in app.tabs]
     assert len(app.get("plotly_chart")) >= 8
-    app.checkbox[0].check().run(timeout=30)
+    next(box for box in app.checkbox if box.label == "Show flagged cells only").check().run(timeout=30)
     assert not app.exception
     requests_made.clear()
     app.sidebar.selectbox[0].select("chicago311").run(timeout=30)

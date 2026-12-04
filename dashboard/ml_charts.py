@@ -52,7 +52,7 @@ def shap_global_chart(report):
     st.caption(report["limitations"])
 
 
-def shap_local_chart(report):
+def shap_local_chart(report, *, key="local_shap"):
     frame = pd.DataFrame(report["contributions"]).sort_values("shap_value")
     frame["direction"] = frame.shap_value.apply(lambda value: "Increases" if value >= 0 else "Decreases")
     st.caption(

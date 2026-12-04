@@ -4,6 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi.testclient import TestClient
 
 import backend.main as api
+import backend.core as core
+import backend.services.models as models
 
 
 def test_dataset_scoping_and_no_cross_dataset_fallback(tmp_path, monkeypatch):
@@ -12,7 +14,7 @@ def test_dataset_scoping_and_no_cross_dataset_fallback(tmp_path, monkeypatch):
     (artifacts / "chicago311").mkdir()
     (artifacts / "evaluation.json").write_text(json.dumps({"city": "NYC"}))
     (artifacts / "chicago311" / "evaluation.json").write_text(json.dumps({"city": "Chicago"}))
-    monkeypatch.setattr(api, "ARTIFACTS", artifacts)
+    monkeypatch.setattr(core, "ARTIFACTS", artifacts)
     client = TestClient(api.app)
     assert client.get("/api/performance").json()["city"] == "NYC"
     assert client.get("/api/performance?dataset=chicago311").json()["city"] == "Chicago"
@@ -27,7 +29,7 @@ def test_dataset_scoping_and_no_cross_dataset_fallback(tmp_path, monkeypatch):
 
 
 def test_registry_discovers_custom_dataset(tmp_path, monkeypatch):
-    monkeypatch.setattr(api, "DATA_PROCESSED", tmp_path)
+    monkeypatch.setattr(core, "DATA_PROCESSED", tmp_path)
     folder = tmp_path / "indore"
     folder.mkdir()
     (folder / "spatial_metadata.json").write_text(json.dumps({
@@ -43,14 +45,14 @@ def test_wrong_dataset_model_is_rejected(tmp_path, monkeypatch):
     artifacts = tmp_path / "artifacts"
     (artifacts / "chicago311").mkdir(parents=True)
     (artifacts / "chicago311" / "recurrence_model.joblib").touch()
-    monkeypatch.setattr(api, "ARTIFACTS", artifacts)
+    monkeypatch.setattr(core, "ARTIFACTS", artifacts)
 
     class Predictor:
         spatial_metadata = {"dataset_id": "nyc311"}
         def __init__(self, path):
             pass
 
-    monkeypatch.setattr(api, "RecurrencePredictor", Predictor)
+    monkeypatch.setattr(models, "RecurrencePredictor", Predictor)
     client = TestClient(api.app)
     response = client.get("/api/model?dataset=chicago311")
     assert response.status_code == 503
