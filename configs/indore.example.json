@@ -1,0 +1,22 @@
+{
+  "timezone": "Asia/Kolkata",
+  "crs": "EPSG:32643",
+  "event_name": "road maintenance report",
+  "columns": {
+    "created_date": "reported_at",
+    "complaint_type": "category",
+    "latitude": "lat",
+    "longitude": "lon",
+    "unique_key": "report_id"
+  },
+  "categories": [
+    "road",
+    "pothole"
+  ],
+  "bounds": [
+    75.6,
+    22.5,
+    76.1,
+    23
+  ]
+}

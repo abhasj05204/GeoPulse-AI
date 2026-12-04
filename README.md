@@ -5,7 +5,7 @@ GeoPulse AI is a geospatial machine-learning project that analyses urban infrast
 
 ## Strict project scope
 
-1. **ML pipelines:** public civic-data acquisition, validation, infrastructure category filtering, projected spatial aggregation, leakage-aware temporal and neighboring-cell features, model benchmarking, date-blocked cross-validation, Optuna tuning, XGBoost benchmarking, probability calibration, Isolation Forest, permutation importance and SHAP.
+1. **ML pipelines:** multi-dataset civic-event acquisition, CSV/Point GeoJSON normalization, validation, dataset-specific category filtering, projected spatial aggregation, leakage-aware temporal and neighboring-cell features, model benchmarking, date-blocked cross-validation, Optuna tuning, XGBoost benchmarking, probability calibration, Isolation Forest, permutation importance and SHAP.
 2. **Backend APIs:** FastAPI endpoints for inference, spatial clustering, cell risk maps, evaluation curves, anomaly maps, local explanations, and optional Gemini-based analytical questions.
 3. **Analytical dashboard:** Streamlit views for model metrics, feature importance, interactive risk maps, DBSCAN hotspot exploration, model diagnostics, anomaly maps, local SHAP explanations and evidence-grounded AI answers.
 
@@ -89,8 +89,12 @@ GitHub Actions installs dependencies, installs the package in editable mode, and
 
 ## Interpretation and limitations
 
-The initial data source and projection are NYC-specific. The model estimates complaint recurrence, not defect severity or engineering risk. Low/Medium/High bands are cohort-relative and not calibrated absolute probabilities. Purged chronological CV, buffered spatial-block diagnostics and probability calibration are implemented. They do not eliminate all spatial dependence or establish operational readiness; a new independent time period and local review are needed. OSM enrichment is not implemented in this version. Performance metrics must come from a documented real-data run; synthetic test fixtures are not performance evidence.
+NYC and Chicago have built-in profiles. Custom event datasets require a JSON schema mapping, timezone and suitable projected CRS. Models are trained independently; see [dataset notes](docs/datasets.md). The model estimates complaint recurrence, not defect severity or engineering risk. Low/Medium/High bands are cohort-relative and not calibrated absolute probabilities. Purged chronological CV, buffered spatial-block diagnostics and probability calibration are implemented. They do not eliminate all spatial dependence or establish operational readiness; a new independent time period and local review are needed. OSM enrichment is not implemented in this version. Performance metrics must come from a documented real-data run; synthetic test fixtures are not performance evidence.
 
 For data provenance, the downloader saves a SHA-256 acquisition manifest alongside the raw CSV. The training command writes `data/processed/source_audit.json` automatically. Use `--full` instead of `--limit` to acquire all geocoded records over the selected date range. Bounded samples do not establish true zero-event days; see [dataset notes](docs/datasets.md) for limitations.
 
 The [advanced benchmark workflow](.github/workflows/advanced-benchmark.yml) reuses the saved Phase 4 evaluation cohort for a controlled comparison. The holdout is reused for development comparison and is not an independent external validation set. See [advanced diagnostic methodology](docs/methodology.md).
+
+## Multi-dataset training
+
+NYC remains the default. Train Chicago with `python scripts/train.py --dataset chicago311 --start 2025-01-01 --end 2025-10-01 --limit 45000 --cell-size-m 1000 --tune --trials 3`. For a custom CSV or Point GeoJSON, supply `--dataset`, `--dataset-config` and `--input`; see [example profile](configs/indore.example.json). Separate artifact folders prevent cross-dataset model reuse. Select the trained dataset from the dashboard sidebar or use `?dataset=chicago311` on API requests. This is a reusable event-recurrence pipeline, not a universal model for every geospatial task.

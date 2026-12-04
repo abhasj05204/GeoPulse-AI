@@ -27,3 +27,29 @@ A Socrata application token is optional for small exploratory downloads but reco
 ## Spatial context
 
 NYC grid coordinates use EPSG:32618 by default. Choose `--crs` for a suitable metre-based projection and optionally `--bounds WEST SOUTH EAST NORTH` to enforce a rectangular study area. The grid rejects coordinates outside the CRS area of use or supplied bounds. Hotspot clustering uses haversine distances by default and supports an optional projected CRS. OpenStreetMap enrichment is not yet implemented; any future use must follow ODbL attribution and the selected service's fair-use policy.
+
+
+## Second real-world dataset: Chicago 311
+
+Official source: [Chicago Data Portal, 311 Service Requests](https://data.cityofchicago.org/Service-Requests/311-Service-Requests/v6vf-nfxy/about_data), Socrata ID `v6vf-nfxy`. The current system began in December 2018; some legacy records are included. The source warns that information-only requests can be geocoded to the 311 center; the street-infrastructure cohort excludes those categories.
+
+The Chicago profile maps native `sr_number` and `sr_type` to the canonical identifier and category; it uses America/Chicago time, UTM zone 16N (EPSG:32616) and a rectangular Chicago study-area guard. The default category allowlist is Pothole in Street Complaint, Street Light Out Complaint, Alley Light Out Complaint and Street Light All Out Complaint. The source audit records categories actually present in the selected cohort. A model predicts another recorded event in the selected cohort, not pothole severity or an engineering inspection outcome.
+
+```bash
+python scripts/train.py --dataset chicago311 --start 2025-01-01 --end 2025-10-01 --limit 45000 --cell-size-m 1000 --horizon-days 30 --tune --trials 3
+```
+
+This independently fits Chicago models; it does not apply the NYC model to Chicago. The same leakage-aware feature and evaluation contract is used. Sampled event coverage, selection bias and temporal/spatial dependencies remain limitations. `CHICAGO_SOCRATA_APP_TOKEN` is optional.
+
+## Custom event datasets
+
+Use [the example JSON profile](../configs/indore.example.json) as a template, not as evidence of actual Indore data. Provide a timestamp, event category, WGS84 latitude/longitude and optional stable event ID. The mapping is canonical name -> native column name. For GeoJSON use a FeatureCollection of Points, longitude then latitude, with event timestamp and category in properties. Null geometries are counted as invalid rows; non-Point geometries are rejected. Non-WGS84 source coordinates must be transformed before ingestion. Set the appropriate IANA timezone and projected metre-based CRS. A nonempty event name defines what the recurrence target means. The example is illustrative, not a real dataset.
+
+```bash
+python scripts/inspect_data.py my-events.csv --dataset indore --dataset-config configs/indore.example.json
+python scripts/train.py --input my-events.csv --dataset indore --dataset-config configs/indore.example.json --cell-size-m 1000 --horizon-days 30
+```
+
+Custom profile IDs must be lowercase safe path components. Built-in IDs cannot be overridden through custom JSON. No category allowlist means all valid event categories are used. Training requires sufficient chronological history and both target classes after horizon purging; arbitrary static geospatial files are not recurrence datasets. Local input observation coverage defaults to its valid event date range unless a matching acquisition manifest is present.
+
+NYC retains its legacy output locations. Other datasets write to `data/raw/<dataset>/`, `data/processed/<dataset>/`, and `artifacts/<dataset>/`. The metadata records the actual event categories, dataset ID, source hash, CRS, timezone, observation period and snapshot hash. Each dataset must be trained separately. The API accepts a dataset query parameter and never falls back to another dataset's model or reports.
