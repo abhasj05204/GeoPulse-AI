@@ -1,0 +1,55 @@
+name: USGS real-data portability benchmark
+on:
+  push:
+    branches: [feat/phase-6-multi-dataset]
+    paths:
+      - '.github/workflows/usgs-benchmark.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .
+      - name: Acquire and train independent USGS model
+        run: python scripts/train.py --dataset usgs_socal --start 2024-01-01 --end 2025-01-01 --full --cell-size-m 20000 --horizon-days 14 --tune --trials 2
+      - name: Verify dataset API against real trained model
+        run: |
+          python - <<'PY'
+          from fastapi.testclient import TestClient
+          from backend.main import app
+          client = TestClient(app)
+          for route in ["model", "performance", "risks", "anomalies", "features/sample", "explain/shap", "evaluation/curves"]:
+              response = client.get(f"/api/{route}?dataset=usgs_socal")
+              assert response.status_code == 200, (route, response.text)
+          sample = client.get("/api/features/sample?dataset=usgs_socal").json()
+          result = client.post("/api/predict?dataset=usgs_socal", json={"features": sample["features"]})
+          assert result.status_code == 200 and result.json()["dataset_id"] == "usgs_socal"
+          print("Real dataset API smoke checks passed")
+          PY
+      - name: Print benchmark evidence
+        if: always()
+        run: |
+          if [ -f data/processed/usgs_socal/source_audit.json ]; then cat data/processed/usgs_socal/source_audit.json; fi
+          if [ -f artifacts/usgs_socal/evaluation.json ]; then cat artifacts/usgs_socal/evaluation.json; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: geopulse-usgs-benchmark
+          path: |
+            artifacts/usgs_socal/
+            data/processed/usgs_socal/
+            data/raw/usgs_socal/
+          if-no-files-found: warn

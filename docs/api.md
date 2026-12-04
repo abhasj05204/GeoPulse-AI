@@ -4,6 +4,8 @@ Run locally with `uvicorn backend.main:app --reload`. Interactive OpenAPI docume
 
 | Method | Endpoint | Purpose |
 |---|---|---|
+| GET | `/api/datasets` | Available built-in and locally trained dataset profiles |
+| GET | `/api/features/sample` | Example engineered features from the selected dataset's verified snapshot |
 | GET | `/api/health` | Service and model-artifact status |
 | GET | `/api/model` | Model name, feature contract, decision threshold, and validation-derived risk bands |
 | GET | `/api/performance` | Chronological holdout and temporal CV evaluation, including prior baseline |
@@ -31,3 +33,7 @@ Use the same grid size, projection, and feature pipeline as model training. Low/
 `/api/risks` requires the new inference snapshot and matching spatial metadata stored in the model. Old models must be retrained; the API returns 503 instead of silently serving outdated labelled rows. `as_of` is the feature date, `observed_through` is the last observation date, and `forecast_start`/`forecast_end` describe the actual inclusive prediction window. `/api/hotspots` uses geographic haversine distance by default and optionally accepts `crs` for a suitable metre-based projection.
 
 Advanced endpoints require Phase 5 model artifacts. A missing SHAP reference, anomaly detector, or diagnostic report returns 503. Local SHAP explains the calibrated probability, not engineering severity. Anomaly flags represent unusual activity relative to the development distribution, not confirmed incidents. The anomaly map uses the same validated snapshot and metadata as the risk map.
+
+## Dataset selection
+
+Use `?dataset=chicago311` (or a registered custom dataset ID) on model, analytics, risk, anomaly, explanation and AI routes. Without a parameter, NYC is the default for compatibility. `/api/datasets` lists dataset IDs, CRS, timezone, event names, observation dates and model-file availability. An unknown ID returns 404; missing artifacts return 503. Local training and ingestion remain CLI operations; the dashboard selects existing dataset artifacts, not arbitrary remote files. Each model is trained independently, and prediction inputs must use the selected dataset's CRS, grid and horizon.

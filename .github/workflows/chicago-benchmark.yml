@@ -1,0 +1,42 @@
+name: Chicago real-data benchmark
+on:
+  push:
+    branches: [feat/phase-6-multi-dataset]
+    paths:
+      - '.github/workflows/chicago-benchmark.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      PYTHONUNBUFFERED: "1"
+      CHICAGO_SOCRATA_APP_TOKEN: ${{ secrets.CHICAGO_SOCRATA_APP_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .
+      - name: Acquire and independently train Chicago model
+        run: python scripts/train.py --dataset chicago311 --start 2025-01-01 --end 2025-10-01 --limit 45000 --cell-size-m 1000 --horizon-days 30 --tune --trials 3
+      - name: Print source and benchmark evidence
+        if: always()
+        run: |
+          if [ -f data/processed/chicago311/source_audit.json ]; then cat data/processed/chicago311/source_audit.json; fi
+          if [ -f artifacts/chicago311/evaluation.json ]; then cat artifacts/chicago311/evaluation.json; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: geopulse-chicago311-benchmark
+          path: |
+            artifacts/chicago311/
+            data/processed/chicago311/
+            data/raw/chicago311/chicago311.manifest.json
+          if-no-files-found: warn

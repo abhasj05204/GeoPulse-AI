@@ -10,6 +10,7 @@ def test_dashboard_renders_advanced_artifacts(monkeypatch):
     diagnostics = evaluation_diagnostics([0, 0, 1, 1], [0.2, 0.6, 0.4, 0.8],
                                          [0.1, 0.4, 0.7, 0.9], 0.5)
     responses = {
+        "/api/datasets": {"datasets": [{"dataset_id": "nyc311", "event_name": "service request", "crs": "EPSG:32618"}]},
         "/api/health": {"status": "ok", "model_available": True},
         "/api/analytics/summary": {
             "panel_rows": 10, "spatial_cells": 2, "panel_events": 3,
@@ -46,7 +47,18 @@ def test_dashboard_renders_advanced_artifacts(monkeypatch):
         },
     }
 
-    monkeypatch.setattr("dashboard.api_client.get_json", lambda base, path, timeout: responses[path])
+    responses["/api/datasets"]["datasets"].append({
+        "dataset_id": "chicago311", "event_name": "street infrastructure request", "crs": "EPSG:32616",
+    })
+    requests_made = []
+
+    def fake_get(base, path, timeout):
+        requests_made.append(path)
+        if path.startswith("/api/features/sample?"):
+            return {"as_of": "2025-01-11", "features": {"x_km": 450.0, "y_km": 4640.0}}
+        return responses[path.split("?", 1)[0]]
+
+    monkeypatch.setattr("dashboard.api_client.get_json", fake_get)
     app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "dashboard" / "app.py")).run(timeout=30)
     assert not app.exception
     assert "Model diagnostics" in [tab.label for tab in app.tabs]
@@ -54,3 +66,10 @@ def test_dashboard_renders_advanced_artifacts(monkeypatch):
     assert len(app.get("plotly_chart")) >= 8
     app.checkbox[0].check().run(timeout=30)
     assert not app.exception
+    requests_made.clear()
+    app.sidebar.selectbox[0].select("chicago311").run(timeout=30)
+    assert not app.exception
+    assert "/api/risks?dataset=chicago311" in requests_made
+    assert "/api/features/sample?dataset=chicago311" in requests_made
+    assert all("?dataset=chicago311" in path for path in requests_made if path != "/api/datasets")
+    assert app.number_input[0].value == 450.0

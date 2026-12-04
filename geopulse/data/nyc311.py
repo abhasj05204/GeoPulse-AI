@@ -1,4 +1,4 @@
-"""Monthly-stratified NYC 311 Socrata ingestion and source validation."""
+"""Daily-stratified NYC 311 acquisition and compatibility helpers."""
 import hashlib
 import json
 import os
@@ -10,7 +10,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-REQUIRED = {"created_date", "complaint_type", "latitude", "longitude"}
+from geopulse.data.validation import REQUIRED, validate_with_audit  # noqa: F401
 DEFAULT_INFRA_TYPES = [
     "Street Condition",
     "Street Light Condition",
@@ -47,9 +47,10 @@ def _request_rows(url: str, headers: dict, params: dict) -> list[dict]:
     raise RuntimeError("Request retry loop exhausted")
 
 
-def download_nyc311(
-    output: str | Path, start: date, end: date, limit: int | None = 100000,
-    *, seed: int = 42,
+def download_socrata_events(
+    output: str | Path, start: date, end: date, limit: int | None,
+    *, seed: int, url: str, token: str | None,
+    columns: list[str], identifier: str, dataset_id: str,
 ) -> Path:
     """Acquire daily-stratified blocks, or all geocoded records when limit is None.
 
@@ -58,11 +59,7 @@ def download_nyc311(
     if start >= end or (limit is not None and limit < 1):
         raise ValueError("Require start < end and a positive limit")
 
-    base = os.getenv("NYC311_API_BASE", "https://data.cityofnewyork.us").rstrip("/")
-    dataset = os.getenv("NYC311_DATASET_ID", "erm2-nwe9")
-    token = os.getenv("SOCRATA_APP_TOKEN")
     headers = {"X-App-Token": token} if token else {}
-    url = f"{base}/resource/{dataset}.json"
     n_days = (end - start).days
     rng = random.Random(seed)
     rows = []
@@ -95,11 +92,11 @@ def download_nyc311(
             page = _request_rows(
                 url, headers,
                 {
-                    "$select": ",".join(SOURCE_COLUMNS),
+                    "$select": ",".join(columns),
                     "$where": where,
                     "$limit": page_size,
                     "$offset": offset + received,
-                    "$order": "created_date ASC, unique_key ASC",
+                    "$order": f"created_date ASC, {identifier} ASC",
                 },
             )
             if len(page) != page_size:
@@ -111,8 +108,8 @@ def download_nyc311(
             "offset": offset, "returned": received,
         })
 
-    frame = pd.DataFrame(rows, columns=SOURCE_COLUMNS)
-    keys = frame["unique_key"].astype("string").str.strip()
+    frame = pd.DataFrame(rows, columns=columns)
+    keys = frame[identifier].astype("string").str.strip()
     known = keys.notna() & keys.ne("")
     frame = frame.loc[~(known & keys.duplicated())]
     path = Path(output)
@@ -121,7 +118,7 @@ def download_nyc311(
     with path.open("rb") as stream:
         fingerprint = hashlib.file_digest(stream, "sha256").hexdigest()
     manifest = {
-        "source": url, "start_inclusive": start.isoformat(), "end_exclusive": end.isoformat(),
+        "source": url, "dataset_id": dataset_id, "start_inclusive": start.isoformat(), "end_exclusive": end.isoformat(),
         "acquired_at_utc": datetime.now(timezone.utc).isoformat(),
         "sampling_method": "daily_random_block" if limit is not None else "full_geocoded",
         "seed": seed, "requested_limit": limit, "downloaded_rows": len(rows),
@@ -132,71 +129,17 @@ def download_nyc311(
     return path
 
 
-def validate_with_audit(frame: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
-    missing = REQUIRED - set(frame.columns)
-    if missing:
-        raise ValueError(f"Missing required columns: {sorted(missing)}")
-
-    df = frame.copy()
-    # Naive source timestamps are NYC local time. Ambiguous DST times are rejected
-    # rather than silently assigning an incorrect instant.
-    def parse_timestamp(value):
-        try:
-            timestamp = pd.Timestamp(value)
-            if pd.isna(timestamp):
-                return pd.NaT
-            if timestamp.tzinfo is None:
-                timestamp = timestamp.tz_localize(
-                    "America/New_York", ambiguous="NaT", nonexistent="NaT"
-                )
-            return timestamp.tz_convert("UTC")
-        except (ValueError, TypeError, OverflowError):
-            return pd.NaT
-
-    df["created_date"] = pd.to_datetime(
-        df.created_date.map(parse_timestamp), utc=True, errors="coerce"
+def download_nyc311(
+    output: str | Path, start: date, end: date, limit: int | None = 100000,
+    *, seed: int = 42,
+) -> Path:
+    base = os.getenv("NYC311_API_BASE", "https://data.cityofnewyork.us").rstrip("/")
+    dataset = os.getenv("NYC311_DATASET_ID", "erm2-nwe9")
+    return download_socrata_events(
+        output, start, end, limit, seed=seed,
+        url=f"{base}/resource/{dataset}.json", token=os.getenv("SOCRATA_APP_TOKEN"),
+        columns=SOURCE_COLUMNS, identifier="unique_key", dataset_id="nyc311",
     )
-
-    for col in ("latitude", "longitude"):
-        df[col] = pd.to_numeric(df[col], errors="coerce")
-
-    df["complaint_type"] = df.complaint_type.astype("string").str.strip()
-    timestamp_ok = df.created_date.notna()
-    latitude_ok = df.latitude.between(-90, 90).fillna(False)
-    longitude_ok = df.longitude.between(-180, 180).fillna(False)
-    category_ok = df.complaint_type.notna() & df.complaint_type.ne("").fillna(False)
-    valid = timestamp_ok & latitude_ok & longitude_ok & category_ok
-    report = {
-        "raw_rows": len(frame),
-        "invalid_timestamp_rows": int((~timestamp_ok).sum()),
-        "invalid_latitude_rows": int((~latitude_ok).sum()),
-        "invalid_longitude_rows": int((~longitude_ok).sum()),
-        "invalid_category_rows": int((~category_ok).sum()),
-        "invalid_rows": int((~valid).sum()),
-        "latitude_coverage": float(latitude_ok.mean()) if len(df) else 0.0,
-        "longitude_coverage": float(longitude_ok.mean()) if len(df) else 0.0,
-    }
-    df = df.loc[valid].copy()
-    before_dedup = len(df)
-    missing_ids = before_dedup
-    if "unique_key" in df:
-        # Missing identifiers do not establish that two records are duplicates.
-        keys = df["unique_key"].astype("string").str.strip()
-        known = keys.notna() & keys.ne("")
-        missing_ids = int((~known).sum())
-        df = df.loc[~(known & keys.duplicated())]
-    df = df.sort_values("created_date").reset_index(drop=True)
-    report.update({
-        "duplicate_rows_removed": before_dedup - len(df),
-        "valid_rows": len(df),
-        "dropped_rows": len(frame) - len(df),
-        "valid_rows_missing_id": missing_ids,
-        "unique_complaint_types": int(df.complaint_type.nunique()),
-        "date_min": None if df.empty else str(df.created_date.min()),
-        "date_max": None if df.empty else str(df.created_date.max()),
-        "top_complaint_types": df.complaint_type.value_counts().head(50).to_dict(),
-    })
-    return df, report
 
 
 def validate_complaints(frame: pd.DataFrame) -> pd.DataFrame:
