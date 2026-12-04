@@ -28,7 +28,7 @@ PAGES = {
 }
 
 load_dotenv()
-st.set_page_config(page_title="GeoPulse AI", page_icon="🌐", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="GeoPulse AI", page_icon="🌐", layout="wide", initial_sidebar_state="auto")
 apply_theme()
 base = api_base_url()
 with st.sidebar:

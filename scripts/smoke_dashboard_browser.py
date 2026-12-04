@@ -33,10 +33,13 @@ def main():
         visit("Dataset Explorer", "Understand your data")
         expect(page.get_by_text("Dataset definition", exact=True)).to_be_visible()
         visit("Spatial Intelligence", "Recurrence risk map", chart=True)
+        map_chart = page.get_by_test_id("stPlotlyChart").first
+        expect(map_chart.locator("canvas.maplibregl-canvas").first).to_be_visible()
+        map_chart.screenshot(path=str(OUT / "risk-map-detail.png"))
         page.get_by_test_id("stSelectbox").filter(has_text="Map layer").get_by_role("combobox").click()
         page.get_by_role("option", name="Probability-weighted density", exact=True).click()
         expect(page.get_by_test_id("stPlotlyChart").first).to_be_visible()
-        page.screenshot(path=str(OUT / "risk-density.png"))
+        page.get_by_test_id("stPlotlyChart").first.screenshot(path=str(OUT / "risk-density.png"))
         visit("Hotspot Detection", "Discover spatial clusters", screenshot=False)
         page.locator('input[type="file"]').set_input_files({
             "name": "synthetic-points.csv", "mimeType": "text/csv",
@@ -46,6 +49,8 @@ def main():
         page.get_by_role("button", name="Run DBSCAN").click()
         expect(page.get_by_text("Noise points", exact=True)).to_be_visible()
         expect(page.get_by_test_id("stPlotlyChart").first).to_be_visible()
+        page.get_by_test_id("stPlotlyChart").first.screenshot(path=str(OUT / "hotspot-map-detail.png"))
+        page.get_by_role("heading", name="Discover spatial clusters", exact=True).scroll_into_view_if_needed()
         page.screenshot(path=str(OUT / "hotspot-detection.png"))
         visit("Spatial Intelligence", "Recurrence risk map", chart=True, screenshot=False)
         page.get_by_role("button", name="Open cell prediction", exact=True).click()
@@ -73,7 +78,13 @@ def main():
         collapse = page.get_by_test_id("stSidebarCollapseButton")
         if collapse.is_visible():
             collapse.click()
-        expect(page.get_by_role("heading", name="Geospatial intelligence", exact=True)).to_be_visible()
+        page.wait_for_function("""() => {
+            const el = document.querySelector(\'[data-testid="stSidebar"]\');
+            return !el || el.getBoundingClientRect().right <= 2 || getComputedStyle(el).visibility === "hidden";
+        }""")
+        heading = page.get_by_role("heading", name="Geospatial intelligence", exact=True)
+        expect(heading).to_be_visible()
+        heading.scroll_into_view_if_needed()
         page.screenshot(path=str(OUT / "overview-mobile.png"))
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 4")
         print("BROWSER_MOBILE_LAYOUT_PASSED")
