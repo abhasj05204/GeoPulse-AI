@@ -70,9 +70,7 @@ def main():
 
         visit("Overview", "Geospatial intelligence", chart=True, screenshot=False)
         page.set_viewport_size({"width": 390, "height": 844})
-        collapse = page.get_by_test_id("stSidebarCollapseButton")
-        if collapse.is_visible():
-            collapse.click()
+        # The auto sidebar state collapses on a narrow viewport; wait for its transition.
         page.wait_for_function("""() => {
             const el = document.querySelector(\'[data-testid="stSidebar"]\');
             return !el || el.getBoundingClientRect().right <= 2 || getComputedStyle(el).visibility === "hidden";
