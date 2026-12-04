@@ -2,11 +2,12 @@ from fastapi import APIRouter, HTTPException
 
 from backend.core import _dataset, _paths, _dataset_ids
 from backend.services.artifacts import read_json
+from backend.schemas import DatasetCatalog, HealthResponse
 from geopulse.data.profiles import PROFILES
 
 router = APIRouter(tags=["Datasets"])
 
-@router.get("/api/datasets")
+@router.get("/api/datasets", response_model=DatasetCatalog)
 def datasets():
     results = []
     for dataset_id in _dataset_ids():
@@ -30,8 +31,38 @@ def datasets():
     return {"datasets": results}
 
 
-@router.get("/api/health")
+@router.get("/api/health", response_model=HealthResponse)
 def health():
     return {"status": "ok", "model_available": _paths().model.exists(), "dataset_id": _dataset.get()}
 
 
+
+
+@router.get("/api/datasets/metadata")
+def dataset_metadata():
+    paths = _paths()
+    metadata = read_json(paths.processed / "spatial_metadata.json")
+    if metadata.get("dataset_id", "nyc311") != _dataset.get():
+        raise HTTPException(503, "Spatial metadata belongs to another dataset")
+    audit = read_json(paths.processed / "source_audit.json")
+    if audit.get("dataset_id", "nyc311") != _dataset.get():
+        raise HTTPException(503, "Source audit belongs to another dataset")
+    if metadata.get("source_sha256") != audit.get("sha256"):
+        raise HTTPException(503, "Source audit and spatial metadata do not match")
+    fields = ("raw_rows", "valid_rows", "dropped_rows", "invalid_rows",
+              "duplicate_rows_removed", "cohort_rows", "cohort_categories",
+              "date_min", "date_max", "latitude_coverage", "longitude_coverage",
+              "valid_rows_missing_id")
+    return {"dataset_id": _dataset.get(), "spatial_metadata": metadata,
+            "source_quality": {key: audit[key] for key in fields if key in audit}}
+
+
+@router.get("/api/ready")
+def readiness():
+    from backend.services.spatial import _spatial_snapshot
+
+    _spatial_snapshot()
+    paths = _paths()
+    for filename in ("evaluation.json", "feature_importance.json"):
+        read_json(paths.artifacts / filename)
+    return {"status": "ready", "dataset_id": _dataset.get()}

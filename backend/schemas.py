@@ -74,3 +74,22 @@ class LocationPredictionResponse(BaseModel):
     features: dict[str, FiniteFloat]
     prediction: PredictionResult
     explanation: dict | None
+
+
+class HealthResponse(BaseModel):
+    status: str
+    model_available: bool
+    dataset_id: str
+
+
+class DatasetEntry(BaseModel):
+    dataset_id: str
+    event_name: str
+    crs: str | None
+    timezone: str | None
+    model_available: bool
+    observed_through: str | None
+
+
+class DatasetCatalog(BaseModel):
+    datasets: list[DatasetEntry]
