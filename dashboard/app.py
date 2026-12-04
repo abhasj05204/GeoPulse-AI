@@ -6,6 +6,7 @@ import streamlit as st
 from dotenv import load_dotenv
 
 from dashboard.api_client import api_base_url, get_json, post_json
+from dashboard.ml_charts import evaluation_charts, shap_global_chart, shap_local_chart
 
 load_dotenv()
 st.set_page_config(page_title="GeoPulse AI", page_icon="🗺️", layout="wide")
@@ -31,7 +32,7 @@ except requests.RequestException:
     st.error("FastAPI is unavailable. Start the backend to load live analytics.")
     st.stop()
 
-tabs = st.tabs(["Overview & model", "Risk map", "Hotspot explorer", "Prediction", "AI analyst"])
+tabs = st.tabs(["Overview & model", "Risk map", "Hotspot explorer", "Prediction", "AI analyst", "Model diagnostics", "Anomalies"])
 
 with tabs[0]:
     try:
@@ -150,6 +151,11 @@ with tabs[3]:
             st.metric(label, f"{out['recurrence_probability']:.1%}")
             st.metric("Risk band", out["risk_level"])
             st.json(out)
+            try:
+                explanation = post("/api/explain/prediction", {"features": features}, timeout=90)
+                shap_local_chart(explanation)
+            except requests.RequestException as exc:
+                st.info(f"Local explanation unavailable: {exc}")
         except requests.RequestException as exc:
             st.error(str(exc))
 
@@ -167,3 +173,40 @@ with tabs[4]:
                     st.json(answer["evidence_used"])
             except requests.RequestException as exc:
                 st.error(f"AI analyst unavailable: {exc}")
+
+
+with tabs[5]:
+    st.subheader("Holdout model diagnostics")
+    try:
+        evaluation_charts(get("/api/evaluation/curves"))
+    except requests.RequestException as exc:
+        st.info(f"Train the advanced model to generate diagnostics. ({exc})")
+    st.subheader("Global SHAP explanations")
+    try:
+        shap_global_chart(get("/api/explain/shap"))
+    except requests.RequestException as exc:
+        st.info(f"SHAP report unavailable: {exc}")
+
+with tabs[6]:
+    st.subheader("Unusual cell activity")
+    try:
+        result = get("/api/anomalies")
+        st.metric("Flagged cells", f"{result['flagged_cells']} / {result['cell_count']}")
+        st.caption(f"Feature date: {result['as_of']} · observed through {result['observed_through']}")
+        st.caption(result["interpretation"])
+        frame = pd.DataFrame(result["cells"])
+        if not frame.empty:
+            frame["status"] = frame.is_anomaly.map({True: "Flagged", False: "Typical"})
+            flagged_only = st.checkbox("Show flagged cells only")
+            shown = frame[frame.is_anomaly] if flagged_only else frame
+            if shown.empty:
+                st.info("No cells exceed the reference threshold.")
+            else:
+                st.plotly_chart(px.scatter_mapbox(
+                    shown, lat="latitude", lon="longitude", color="status",
+                    size="anomaly_score", hover_data=["cx", "cy", "anomaly_score"],
+                    zoom=10, mapbox_style="open-street-map", height=550,
+                ), use_container_width=True, key="anomaly_map")
+                st.dataframe(shown[["cx", "cy", "anomaly_score", "status"]], use_container_width=True)
+    except requests.RequestException as exc:
+        st.info(f"Anomaly report unavailable: {exc}")

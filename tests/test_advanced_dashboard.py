@@ -1,0 +1,56 @@
+"""Smoke test advanced dashboard views without a live backend."""
+from pathlib import Path
+
+from streamlit.testing.v1 import AppTest
+
+from geopulse.models.diagnostics import evaluation_diagnostics
+
+
+def test_dashboard_renders_advanced_artifacts(monkeypatch):
+    diagnostics = evaluation_diagnostics([0, 0, 1, 1], [0.2, 0.6, 0.4, 0.8],
+                                         [0.1, 0.4, 0.7, 0.9], 0.5)
+    responses = {
+        "/api/health": {"status": "ok", "model_available": True},
+        "/api/analytics/summary": {
+            "panel_rows": 10, "spatial_cells": 2, "panel_events": 3,
+            "date_end": "2025-01-10", "observed_events": 4,
+        },
+        "/api/performance": {
+            "best_model": "xgboost", "temporal_cutoff": "2025-01-05",
+            "metrics": {"xgboost": {"pr_auc": 0.7}},
+            "baseline": {"pr_auc": 0.4},
+        },
+        "/api/model": {"decision_threshold": 0.5},
+        "/api/analytics/trends": {
+            "daily": [{"created_date": "2025-01-10", "complaint_count": 4}],
+        },
+        "/api/explain": {"features": [
+            {"feature": "count_7d", "importance_mean": 0.1, "importance_std": 0.01}
+        ]},
+        "/api/risks": {"as_of": "2025-01-11", "cells": []},
+        "/api/evaluation/curves": diagnostics,
+        "/api/explain/shap": {
+            "features": [{"feature": "count_7d", "mean_abs_shap": 0.1}],
+            "sample_rows": 4, "reference_rows": 4, "limitations": "Approximate",
+        },
+        "/api/anomalies": {
+            "as_of": "2025-01-11", "observed_through": "2025-01-10",
+            "flagged_cells": 1, "cell_count": 2,
+            "interpretation": "Unusual activity, not verified incidents",
+            "cells": [
+                {"cx": 1, "cy": 2, "latitude": 40.7, "longitude": -73.9,
+                 "anomaly_score": 0.8, "is_anomaly": True},
+                {"cx": 2, "cy": 2, "latitude": 40.8, "longitude": -73.9,
+                 "anomaly_score": 0.3, "is_anomaly": False},
+            ],
+        },
+    }
+
+    monkeypatch.setattr("dashboard.api_client.get_json", lambda base, path, timeout: responses[path])
+    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "dashboard" / "app.py")).run(timeout=30)
+    assert not app.exception
+    assert "Model diagnostics" in [tab.label for tab in app.tabs]
+    assert "Anomalies" in [tab.label for tab in app.tabs]
+    assert len(app.get("plotly_chart")) >= 8
+    app.checkbox[0].check().run(timeout=30)
+    assert not app.exception

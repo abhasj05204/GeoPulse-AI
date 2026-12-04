@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 import optuna
-from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 
@@ -58,4 +58,44 @@ def optimize_hist_gradient_boosting(
     (output_path / "optimization.json").write_text(
         json.dumps(result, indent=2), encoding="utf-8"
     )
+    return result
+
+
+def optimize_random_forest(
+    panel, n_trials: int = 15, output_dir: str | Path = ARTIFACTS,
+    *, horizon_days: int = 30,
+) -> dict:
+    """Search forest complexity on the same purged development folds as model selection."""
+    if n_trials < 1:
+        raise ValueError("n_trials must be positive")
+    validate_model_panel(panel)
+    training, _, cutoff, purged = chronological_holdout(panel, horizon_days)
+
+    def objective(trial: optuna.Trial) -> float:
+        estimator = Pipeline([
+            ("impute", SimpleImputer(strategy="median")),
+            ("model", RandomForestClassifier(
+                n_estimators=trial.suggest_int("n_estimators", 100, 300, step=100),
+                max_depth=trial.suggest_int("max_depth", 4, 16),
+                min_samples_leaf=trial.suggest_int("min_samples_leaf", 3, 25),
+                max_features=trial.suggest_categorical("max_features", ["sqrt", 0.8]),
+                class_weight="balanced", random_state=42, n_jobs=2,
+            )),
+        ])
+        scores = temporal_cv_scores(estimator, training, horizon_days=horizon_days)
+        if not scores:
+            raise ValueError("Insufficient history for purged tuning folds")
+        return sum(scores) / len(scores)
+
+    study = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=42))
+    study.optimize(objective, n_trials=n_trials, n_jobs=1)
+    result = {
+        "best_params": {**study.best_params, "random_state": 42},
+        "best_cv_pr_auc": float(study.best_value), "trials": n_trials,
+        "horizon_days": horizon_days, "temporal_cutoff": str(cutoff),
+        "purged_rows": purged,
+    }
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "rf_optimization.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     return result

@@ -1,0 +1,41 @@
+name: Advanced ML benchmark
+on:
+  push:
+    branches: [feat/phase-5-advanced-ml]
+    paths:
+      - '.github/workflows/advanced-benchmark.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .
+      - uses: actions/download-artifact@v4
+        with:
+          name: geopulse-real-data-training-artifacts
+          run-id: 47323650092
+          github-token: ${{ github.token }}
+          path: phase4-reference
+      - name: Train and compare advanced models on the saved cohort
+        run: python scripts/benchmark_advanced.py --reference phase4-reference --trials 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geopulse-phase5-benchmark
+          path: |
+            artifacts/*.json
+            artifacts/*.joblib
+          if-no-files-found: error

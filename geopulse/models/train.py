@@ -18,9 +18,13 @@ from sklearn.metrics import (
 )
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+from xgboost import XGBClassifier
 
 from geopulse.config import ARTIFACTS
 from geopulse.features.panel import FEATURES
+from geopulse.models.anomaly import fit_anomaly_detector, anomaly_summary
+from geopulse.models.explanations import explanation_background, global_explanation
+from geopulse.models.diagnostics import evaluation_diagnostics
 from geopulse.models.calibration import SigmoidCalibratedClassifier
 from geopulse.models.thresholds import choose_thresholds
 from geopulse.models.spatial_validation import spatial_block_validation
@@ -36,6 +40,8 @@ def train_models(
     tuned_params: dict | None = None,
     spatial_metadata: dict | None = None,
     horizon_days: int = 30,
+    rf_params: dict | None = None,
+    generate_shap: bool = True,
 ) -> dict:
     validate_model_panel(panel)
     if spatial_metadata is not None and spatial_metadata["horizon_days"] != horizon_days:
@@ -59,8 +65,19 @@ def train_models(
         "random_forest": Pipeline([
             ("impute", SimpleImputer(strategy="median")),
             ("model", RandomForestClassifier(
-                n_estimators=200, min_samples_leaf=3,
-                class_weight="balanced", random_state=42, n_jobs=-1,
+                **{
+                    "n_estimators": 200, "min_samples_leaf": 3,
+                    "class_weight": "balanced", "random_state": 42, "n_jobs": 2,
+                    **(rf_params or {}),
+                },
+            )),
+        ]),
+        "xgboost": Pipeline([
+            ("impute", SimpleImputer(strategy="median")),
+            ("model", XGBClassifier(
+                n_estimators=150, max_depth=4, learning_rate=0.07,
+                subsample=0.85, colsample_bytree=0.85, tree_method="hist",
+                eval_metric="logloss", random_state=42, n_jobs=2,
             )),
         ]),
         "hist_gradient_boosting": Pipeline([
@@ -134,11 +151,23 @@ def train_models(
     }
     selected_probability_metrics = probability_metrics(yte, probability)
     spatial_validation = spatial_block_validation(train, test)
+    anomaly = fit_anomaly_detector(train)
+    anomaly_report = anomaly_summary(anomaly, test)
+    background = explanation_background(train) if generate_shap else None
+    shap_report = global_explanation(selected, background, test) if generate_shap else None
 
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
+    if shap_report is not None:
+        (out / "shap_importance.json").write_text(json.dumps(shap_report, indent=2), encoding="utf-8")
+    elif (out / "shap_importance.json").exists():
+        (out / "shap_importance.json").unlink()
+    diagnostics = evaluation_diagnostics(yte, raw_probability, probability, decision_threshold)
+    (out / "evaluation_curves.json").write_text(json.dumps(diagnostics, indent=2), encoding="utf-8")
     joblib.dump({
         "model": selected,
+        "anomaly_detector": anomaly,
+        "explanation_background": background,
         "model_name": best,
         "feature_columns": FEATURES,
         "spatial_metadata": spatial_metadata,
@@ -182,6 +211,7 @@ def train_models(
         "selected_model_operating_metrics": operating,
         "selected_model_probability_metrics": selected_probability_metrics,
         "spatial_validation": spatial_validation,
+        "anomaly_detection": anomaly_report,
         "calibration": calibration,
         "risk_thresholds": risk_thresholds,
     }

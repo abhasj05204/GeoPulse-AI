@@ -5,9 +5,9 @@ GeoPulse AI is a geospatial machine-learning project that analyses urban infrast
 
 ## Strict project scope
 
-1. **ML pipelines:** public civic-data acquisition, validation, infrastructure category filtering, projected spatial aggregation, leakage-aware temporal and neighboring-cell features, model benchmarking, date-blocked cross-validation, Optuna tuning, and permutation importance.
-2. **Backend APIs:** FastAPI endpoints for inference, spatial clustering, cell risk maps, evaluation reports, and optional Gemini-based analytical questions.
-3. **Analytical dashboard:** Streamlit views for model metrics, feature importance, interactive risk maps, DBSCAN hotspot exploration, predictions, and evidence-grounded AI answers.
+1. **ML pipelines:** public civic-data acquisition, validation, infrastructure category filtering, projected spatial aggregation, leakage-aware temporal and neighboring-cell features, model benchmarking, date-blocked cross-validation, Optuna tuning, XGBoost benchmarking, probability calibration, Isolation Forest, permutation importance and SHAP.
+2. **Backend APIs:** FastAPI endpoints for inference, spatial clustering, cell risk maps, evaluation curves, anomaly maps, local explanations, and optional Gemini-based analytical questions.
+3. **Analytical dashboard:** Streamlit views for model metrics, feature importance, interactive risk maps, DBSCAN hotspot exploration, model diagnostics, anomaly maps, local SHAP explanations and evidence-grounded AI answers.
 
 No marketing website, authentication, user accounts, subscriptions, payment systems, or unrelated CRUD application is included.
 
@@ -52,16 +52,16 @@ python scripts/inspect_data.py data/raw/nyc311.csv
 Acquire a bounded, daily-stratified NYC 311 sample and train:
 
 ```bash
-python scripts/train.py --start 2025-01-01 --end 2025-07-01 --limit 30000 --cell-size-m 1000
+python scripts/train.py --start 2025-01-01 --end 2025-10-01 --limit 45000 --cell-size-m 1000
 ```
 
-To tune histogram gradient boosting with Optuna:
+To tune histogram gradient boosting and Random Forest with Optuna:
 
 ```bash
 python scripts/train.py --input data/raw/nyc311.csv --cell-size-m 1000 --tune --trials 15
 ```
 
-The default modelling cohort is restricted to configured infrastructure complaint types. Override with `--complaint-types` or `GEOPULSE_INFRA_TYPES` after inspecting source categories. Model selection uses mean temporal cross-validation PR-AUC; the final chronological holdout is reserved for reporting. Risk bands are relative quantiles of out-of-fold training probabilities, not fixed severity levels. The pipeline writes the cell/day panel, model, evaluation report, and permutation importance locally. Raw data and binary artifacts are excluded from Git.
+The default modelling cohort is restricted to configured infrastructure complaint types. Override with `--complaint-types` or `GEOPULSE_INFRA_TYPES` after inspecting source categories. Model selection uses mean temporal cross-validation PR-AUC; the final chronological holdout is reserved for reporting. Risk bands are relative quantiles of out-of-fold training probabilities, not fixed severity levels. The pipeline writes separate training, observed and inference panels, spatial metadata, the calibrated model with anomaly detector and explanation reference, evaluation metrics, diagnostic curves, permutation importance and global SHAP reports locally. Raw data and binary artifacts are excluded from Git.
 
 ## Run the API and dashboard
 
@@ -89,6 +89,8 @@ GitHub Actions installs dependencies, installs the package in editable mode, and
 
 ## Interpretation and limitations
 
-The initial data source and projection are NYC-specific. The model estimates complaint recurrence, not defect severity or engineering risk. Low/Medium/High bands are cohort-relative and not calibrated absolute probabilities. Chronological CV reduces temporal leakage but does not fully remove spatial dependence; spatially blocked evaluation and calibration are still needed before operational use. OSM enrichment is not implemented in this version. Performance metrics must come from a documented real-data run; synthetic test fixtures are not performance evidence.
+The initial data source and projection are NYC-specific. The model estimates complaint recurrence, not defect severity or engineering risk. Low/Medium/High bands are cohort-relative and not calibrated absolute probabilities. Purged chronological CV, buffered spatial-block diagnostics and probability calibration are implemented. They do not eliminate all spatial dependence or establish operational readiness; a new independent time period and local review are needed. OSM enrichment is not implemented in this version. Performance metrics must come from a documented real-data run; synthetic test fixtures are not performance evidence.
 
 For data provenance, the downloader saves a SHA-256 acquisition manifest alongside the raw CSV. The training command writes `data/processed/source_audit.json` automatically. Use `--full` instead of `--limit` to acquire all geocoded records over the selected date range. Bounded samples do not establish true zero-event days; see [dataset notes](docs/datasets.md) for limitations.
+
+The [advanced benchmark workflow](.github/workflows/advanced-benchmark.yml) reuses the saved Phase 4 evaluation cohort for a controlled comparison. The holdout is reused for development comparison and is not an independent external validation set. See [advanced diagnostic methodology](docs/methodology.md).

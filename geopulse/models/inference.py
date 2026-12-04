@@ -4,6 +4,9 @@ from pathlib import Path
 import joblib
 import pandas as pd
 
+from geopulse.models.anomaly import score_anomalies
+from geopulse.models.explanations import local_explanation
+
 
 class RecurrencePredictor:
     def __init__(self, path="artifacts/recurrence_model.joblib"):
@@ -14,6 +17,8 @@ class RecurrencePredictor:
         artifact = joblib.load(path)
         self.spatial_metadata = artifact.get("spatial_metadata")
         self.calibration = artifact.get("calibration")
+        self.anomaly_detector = artifact.get("anomaly_detector")
+        self.explanation_background = artifact.get("explanation_background")
         self.model = artifact["model"]
         self.model_name = artifact["model_name"]
         self.features = artifact["feature_columns"]
@@ -55,3 +60,23 @@ class RecurrencePredictor:
             )
 
         return output
+
+
+    def anomalies(self, rows: list[dict]) -> list[dict]:
+        if self.anomaly_detector is None:
+            raise ValueError("Anomaly detector unavailable; retrain the model")
+        frame = pd.DataFrame(rows)
+        missing = set(self.anomaly_detector["features"]) - set(frame.columns)
+        if missing:
+            raise ValueError(f"Missing anomaly features: {sorted(missing)}")
+        return score_anomalies(self.anomaly_detector, frame)
+
+
+    def explain(self, row: dict) -> dict:
+        if self.explanation_background is None:
+            raise ValueError("SHAP reference unavailable; retrain the model")
+        frame = pd.DataFrame([row])
+        missing = set(self.features) - set(frame.columns)
+        if missing:
+            raise ValueError(f"Missing features: {sorted(missing)}")
+        return local_explanation(self.model, self.explanation_background, frame)

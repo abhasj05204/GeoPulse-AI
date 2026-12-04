@@ -1,4 +1,6 @@
-# Real-data experiment: NYC 311, January–June 2025
+# Historical experiment: NYC 311, January–June 2025
+
+> Historical protocol only. This experiment predates purged temporal splits, prospective cell eligibility and calibration. Do not use these numbers as current model performance.
 
 **Status: Completed successfully in GitHub Actions, including 10 Optuna trials.**
 
@@ -79,3 +81,30 @@ The artifact is tied to the exact workflow run and source revision. Re-run the w
 - The Brier score is reported, but probability calibration has not yet been optimized.
 - The NYC projection and complaint taxonomy are not portable to other cities without adaptation.
 - Recurrence is not defect severity; maintenance decisions require domain review.
+
+## Corrected Phase 4 benchmark
+
+The nine-month sampled NYC 311 run completed successfully using purged validation and sigmoid calibration: [workflow run](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47323650092), [reproducibility artifact](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47323650092/artifacts/15838396443). The selected Logistic Regression model obtained holdout average precision 0.5730, ROC-AUC 0.6803 and calibrated Brier score 0.2259 (raw Brier 0.2188). Calibration did not improve Brier score on that holdout. The Phase 5 benchmark uses the same saved panel; results must be read as a reused-holdout development comparison rather than independent validation.
+
+## Phase 5 controlled comparison
+
+The advanced benchmark completed successfully on the exact Phase 4 saved panel, with matching temporal cutoff, training/holdout counts, horizon and source metadata. It reused the tuned HGB parameters and added a three-trial seeded Random Forest search and a fixed XGBoost candidate.
+
+| Candidate | Mean purged CV average precision | Holdout average precision | Holdout ROC-AUC | Raw Brier |
+|---|---:|---:|---:|---:|
+| Logistic Regression | 0.5234 | 0.5730 | 0.6803 | 0.2188 |
+| Tuned Random Forest | 0.5211 | 0.5755 | 0.6926 | 0.2191 |
+| XGBoost | 0.5034 | 0.5660 | 0.6859 | 0.2183 |
+| Tuned Histogram Gradient Boosting | 0.5189 | 0.5736 | 0.6925 | 0.2135 |
+
+Logistic Regression remains selected because its development CV average precision is highest. The tuned Random Forest improved its holdout average precision from 0.5222 to 0.5755, but changing selection based on holdout results would invalidate the evaluation. The selected model's calibrated holdout metrics remain 0.5730 average precision, 0.6803 ROC-AUC and 0.2259 Brier. There is no demonstrated gain in the selected model's predictive performance from this phase.
+
+Isolation Forest flagged 6,521 of 32,046 holdout cell-days (20.35%) above its development 95th-percentile score threshold. This may indicate distribution change and is not a verified count of infrastructure incidents.
+
+The benchmark includes a global SHAP report, diagnostic curves, the calibrated model and its anomaly detector, and the controlled comparison report. Use the original Phase 4 processed files with the Phase 5 model to preserve matching spatial metadata.
+
+- [Successful Phase 5 workflow](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47386002164)
+- [Phase 5 trained model and evaluation artifacts](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47386002164/artifacts/15869276190)
+- [Phase 4 input cohort and spatial artifacts](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47323650092/artifacts/15838396443)
+
+This reused-holdout comparison is not new independent validation. A later unseen observation period is needed before claiming improved generalization. Scores describe recorded events in a bounded sample, not all incidents in NYC.
