@@ -180,6 +180,33 @@ with tabs[3]:
         except requests.RequestException as exc:
             st.error(str(exc))
 
+    st.subheader("Predict using a geographic location")
+    st.caption("Use coordinates inside a known grid cell of the selected dataset. Results use its saved historical snapshot.")
+    with st.form(f"location_prediction_{dataset_id}"):
+        left, right = st.columns(2)
+        latitude = left.text_input("Latitude", placeholder="Decimal degrees")
+        longitude = right.text_input("Longitude", placeholder="Decimal degrees")
+        include = st.checkbox("Include SHAP explanation", key=f"location_shap_{dataset_id}")
+        locate = st.form_submit_button("Estimate risk at coordinates")
+    if locate:
+        try:
+            result = post("/api/predict/location", {
+                "latitude": float(latitude), "longitude": float(longitude),
+                "include_explanation": include,
+            }, timeout=90)
+            prediction = result["prediction"]
+            st.metric(f"{result['horizon_days']}-day recurrence probability",
+                      f"{prediction['recurrence_probability']:.1%}")
+            st.caption(f"Cell: {result['cell']['cx']}, {result['cell']['cy']} · "
+                       f"Forecast window: {result['forecast_start']} to {result['forecast_end']}")
+            st.json(result["cell"])
+            if result["explanation"]:
+                shap_local_chart(result["explanation"], key="location_shap_chart")
+        except ValueError:
+            st.error("Enter valid numeric latitude and longitude.")
+        except requests.RequestException as exc:
+            st.error(f"Location prediction unavailable: {exc}")
+
 with tabs[4]:
     st.subheader("GeoPulse AI analyst")
     question = st.text_input("Ask about current risk zones, trends, or model performance")
