@@ -1,4 +1,15 @@
-# Historical experiment: NYC 311, January–June 2025
+# Verified experiments and historical results
+
+For current portfolio claims, use the corrected NYC experiment and USGS reference below. The early benchmark is retained for transparency, not as the current evaluation result.
+
+| Reference | Holdout AP | ROC-AUC | Brier |
+|---|---:|---:|---:|
+| NYC corrected Logistic Regression | 0.5730 | 0.6803 | 0.2259 |
+| USGS Random Forest | 0.3243 | 0.7483 | 0.0878 |
+
+Different domains and horizons are not directly comparable. See [model card](model-card.md) for interpretation.
+
+## Historical experiment: NYC 311, January–June 2025
 
 > Historical protocol only. This experiment predates purged temporal splits, prospective cell eligibility and calibration. Do not use these numbers as current model performance.
 
