@@ -25,7 +25,9 @@ from geopulse.models.calibration import SigmoidCalibratedClassifier
 from geopulse.models.thresholds import choose_thresholds
 from geopulse.models.spatial_validation import spatial_block_validation
 from geopulse.models.metrics import historical_frequency_probability, probability_metrics
-from geopulse.models.validation import chronological_holdout, temporal_cv_scores, temporal_oof_predictions
+from geopulse.models.validation import (
+    chronological_holdout, temporal_cv_scores, temporal_oof_predictions, validate_model_panel,
+)
 
 
 def train_models(
@@ -35,6 +37,7 @@ def train_models(
     spatial_metadata: dict | None = None,
     horizon_days: int = 30,
 ) -> dict:
+    validate_model_panel(panel)
     if spatial_metadata is not None and spatial_metadata["horizon_days"] != horizon_days:
         raise ValueError("Training horizon does not match spatial metadata")
     train, test, cutoff, purged = chronological_holdout(panel, horizon_days)

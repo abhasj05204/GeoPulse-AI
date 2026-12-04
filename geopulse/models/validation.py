@@ -17,6 +17,25 @@ def _dates(frame: pd.DataFrame) -> pd.Series:
     return dates
 
 
+def validate_model_panel(frame: pd.DataFrame) -> None:
+    required = set(FEATURES) | {"created_date", "target"}
+    missing = required - set(frame.columns)
+    if missing:
+        raise ValueError(f"Missing model columns: {sorted(missing)}")
+    if frame.empty:
+        raise ValueError("Model panel is empty")
+    if not frame.target.isin([0, 1]).all():
+        raise ValueError("Model target must contain binary 0/1 labels")
+    dates = _dates(frame)
+    if {"cx", "cy"}.issubset(frame):
+        keys = frame[["cx", "cy"]].assign(created_date=dates)
+        if keys.isna().any().any() or keys.duplicated().any():
+            raise ValueError("Model panel must contain unique, nonmissing cell/day keys")
+    values = frame[FEATURES].to_numpy(dtype=float)
+    if np.isinf(values).any():
+        raise ValueError("Model features cannot contain infinity")
+
+
 def chronological_holdout(
     frame: pd.DataFrame, horizon_days: int, fraction: float = 0.2
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.Timestamp, int]:

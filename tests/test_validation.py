@@ -2,7 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from geopulse.models.validation import _folds, chronological_holdout
+from geopulse.features.panel import FEATURES
+from geopulse.models.validation import _folds, chronological_holdout, validate_model_panel
 
 
 def make_panel():
@@ -33,3 +34,26 @@ def test_purged_cv_keeps_dates_together():
 def test_holdout_rejects_insufficient_history():
     with pytest.raises(ValueError, match="purging"):
         chronological_holdout(make_panel().head(8), 30)
+
+
+def test_model_input_rejects_nonbinary_labels_and_duplicate_cells():
+    frame = make_panel()
+    for feature in FEATURES:
+        frame[feature] = 0.0
+    frame["cx"] = np.tile([0, 1], len(frame) // 2)
+    frame["cy"] = 0
+    validate_model_panel(frame)
+    with pytest.raises(ValueError, match="unique"):
+        validate_model_panel(pd.concat([frame, frame.iloc[:1]]))
+    frame.loc[0, "target"] = 2
+    with pytest.raises(ValueError, match="binary"):
+        validate_model_panel(frame)
+
+
+def test_model_input_rejects_infinite_predictors():
+    frame = make_panel()
+    for feature in FEATURES:
+        frame[feature] = 0.0
+    frame.loc[0, FEATURES[0]] = np.inf
+    with pytest.raises(ValueError, match="infinity"):
+        validate_model_panel(frame)

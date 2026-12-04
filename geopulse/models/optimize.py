@@ -8,7 +8,7 @@ from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 
 from geopulse.config import ARTIFACTS
-from geopulse.models.validation import chronological_holdout, temporal_cv_scores
+from geopulse.models.validation import chronological_holdout, temporal_cv_scores, validate_model_panel
 
 
 def optimize_hist_gradient_boosting(
@@ -18,6 +18,7 @@ def optimize_hist_gradient_boosting(
     if n_trials < 1:
         raise ValueError("n_trials must be positive")
 
+    validate_model_panel(panel)
     training, _, cutoff, purged = chronological_holdout(panel, horizon_days)
 
     def objective(trial: optuna.Trial) -> float:
