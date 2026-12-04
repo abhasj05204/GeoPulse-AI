@@ -112,3 +112,26 @@ This reused-holdout comparison is not new independent validation. A later unseen
 ## Phase 6 portability experiments
 
 The initial Chicago 311 live acquisition failed with HTTP 503 from the public endpoint after configured retries: [failed acquisition run](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47387638151). Chicago is supported by its native adapter and regression tests; no real-data Chicago scores are asserted. An independent USGS historical catalogue benchmark was configured to validate portability in a different event domain. Its metrics are not comparable to civic complaint metrics because the event population, geography, grid and horizon differ.
+
+### Verified USGS historical catalogue benchmark
+
+- Observation window: January 1, 2024 through January 1, 2025 (end exclusive), UTC.
+- Native source: USGS FDSN catalogue, fixed southern California-area rectangle, recorded earthquakes with magnitude >= 2.0.
+- 1,486 acquired records; 1,486 valid cohort events.
+- 20 km grid, EPSG:32611, 14-day recurrence-label horizon.
+- 30,162 development rows, 2,445 purged rows and 13,555 chronological holdout rows.
+- Two Optuna trials per tuned model. Random Forest selected by mean purged CV average precision of 0.2826.
+
+| Candidate | Mean purged CV AP | Holdout AP | Holdout ROC-AUC |
+|---|---:|---:|---:|
+| Logistic regression | 0.2458 | 0.2670 | 0.7071 |
+| Random forest | 0.2826 | 0.3243 | 0.7483 |
+| XGBoost | 0.2480 | 0.2929 | 0.7328 |
+| Histogram gradient boosting | 0.2543 | 0.3109 | 0.7428 |
+
+The calibrated selected model achieved holdout AP 0.3243, ROC-AUC 0.7483, Brier score 0.0878, and log loss 0.3063. The prior baseline AP was 0.1110 and its Brier score was 0.0998. These results concern recorded catalogue event recurrence only, not seismic hazard or real-world earthquake forecasting. The test period is historical and the results are not transferable to other regions or civic domains without independent evaluation.
+
+The workflow also verified real trained-model API routes for model metadata, performance, risks, anomalies, sample features, global SHAP, evaluation curves, and prediction. It uploaded source CSV and acquisition manifest, processed panels, trained artifacts and reports. The successful run used revision 6bcc01d; later commits tightened local magnitude validation, added tests and clarified domain labels without altering this benchmark's reported scores.
+
+- [Successful USGS workflow](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47388968760)
+- [USGS reproducibility artifact](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47388968760/artifacts/15868043316)
