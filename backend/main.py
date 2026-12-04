@@ -1,4 +1,6 @@
 """FastAPI service for inference, analytics, hotspots, and grounded GenAI."""
+import hashlib
+import io
 import json
 import logging
 import os
@@ -11,6 +13,7 @@ from geopulse.config import ARTIFACTS, DATA_PROCESSED, MODEL_PATH
 from geopulse.genai.analyst import summarize
 from geopulse.models.inference import RecurrencePredictor
 from geopulse.spatial.hotspots import detect_hotspots
+from geopulse.spatial.projection import cell_centers
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO").upper(),
@@ -48,6 +51,7 @@ class HotspotRequest(BaseModel):
     points: list[dict] = Field(..., min_length=2, max_length=10000)
     eps_m: float = 500
     min_samples: int = 10
+    crs: str | None = None
 
 
 class AnalystRequest(BaseModel):
@@ -68,12 +72,13 @@ def health():
 def model_info():
     if not MODEL_PATH.exists():
         raise HTTPException(503, "Train a model first")
-    predictor = RecurrencePredictor()
+    predictor = RecurrencePredictor(MODEL_PATH)
     return {
         "model_name": predictor.model_name,
         "features": predictor.features,
         "decision_threshold": predictor.decision_threshold,
         "risk_thresholds": predictor.risk_thresholds,
+        "spatial_metadata": predictor.spatial_metadata,
     }
 
 
@@ -101,7 +106,12 @@ def analytics_summary():
     if not path.exists():
         raise HTTPException(503, "Processed panel not found; run the training pipeline first")
     df = pd.read_csv(path)
+    observed = DATA_PROCESSED / "observed_panel.csv"
+    history = pd.read_csv(observed) if observed.exists() else df
     return {
+        "observed_rows": len(history),
+        "observed_events": int(history["count"].sum()),
+        "observed_through": str(history.created_date.max()),
         "panel_rows": len(df),
         "spatial_cells": int(df[["cx", "cy"]].drop_duplicates().shape[0]),
         "date_start": str(df.created_date.min()),
@@ -117,43 +127,77 @@ def analytics_trends():
     path = DATA_PROCESSED / "cell_day_panel.csv"
     if not path.exists():
         raise HTTPException(503, "Processed panel not found; run the training pipeline first")
-    df = pd.read_csv(path)
+    observed = DATA_PROCESSED / "observed_panel.csv"
+    df = pd.read_csv(observed if observed.exists() else path)
     daily = df.groupby("created_date", as_index=False)["count"].sum().sort_values("created_date")
-    return {"daily": daily.rename(columns={"count": "complaint_count"}).to_dict(orient="records")}
+    return {
+        "daily": daily.rename(columns={"count": "complaint_count"}).to_dict(orient="records"),
+        "data_scope": "observed" if observed.exists() else "labelled",
+    }
 
 
 @app.get("/api/risks")
 def latest_risks():
     import pandas as pd
-    from pyproj import Transformer
 
-    path = DATA_PROCESSED / "cell_day_panel.csv"
-    if not path.exists():
-        raise HTTPException(503, "Processed panel not found; run the training pipeline first")
-    if not MODEL_PATH.exists():
-        raise HTTPException(503, "Trained model artifact not found")
-    df = pd.read_csv(path)
-    df["created_date"] = pd.to_datetime(df.created_date)
-    latest = df.sort_values("created_date").groupby(["cx", "cy"], as_index=False).tail(1).copy()
+    snapshot_path = DATA_PROCESSED / "inference_snapshot.csv"
+    metadata_path = DATA_PROCESSED / "spatial_metadata.json"
+    if not snapshot_path.exists() or not metadata_path.exists() or not MODEL_PATH.exists():
+        raise HTTPException(503, "Spatial snapshot or model missing; rerun the training pipeline")
+
     try:
-        predictions = RecurrencePredictor().predict(latest.to_dict(orient="records"))
-    except (ValueError, FileNotFoundError) as exc:
-        raise HTTPException(422, str(exc)) from exc
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        predictor = RecurrencePredictor(MODEL_PATH)
+        if predictor.spatial_metadata != metadata:
+            raise ValueError("Model and spatial snapshot metadata do not match")
+        contents = snapshot_path.read_bytes()
+        if hashlib.sha256(contents).hexdigest() != metadata["snapshot_sha256"]:
+            raise ValueError("Inference snapshot fingerprint does not match")
+        latest = pd.read_csv(io.BytesIO(contents))
+        latest["created_date"] = pd.to_datetime(latest.created_date)
+        if (
+            latest.empty
+            or latest.created_date.isna().any()
+            or latest.created_date.nunique() != 1
+            or latest.created_date.max().date().isoformat() != metadata["as_of"]
+            or latest.duplicated(["cx", "cy"]).any()
+        ):
+            raise ValueError("Invalid inference snapshot dates or cells")
+        predictions = predictor.predict(latest.to_dict(orient="records"))
+        lon, lat = cell_centers(latest, metadata["crs"])
+        as_of = pd.Timestamp(metadata["as_of"])
+        horizon_days = int(metadata["horizon_days"])
+        if horizon_days <= 0 or as_of != pd.Timestamp(metadata["observed_through"]) + pd.Timedelta(days=1):
+            raise ValueError("Invalid inference date or horizon metadata")
+    except (ValueError, KeyError, TypeError, FileNotFoundError) as exc:
+        raise HTTPException(503, f"Invalid spatial artifacts: {exc}; rerun training") from exc
 
-    transformer = Transformer.from_crs("EPSG:32618", "EPSG:4326", always_xy=True)
-    lon, lat = transformer.transform(latest.x_km.to_numpy() * 1000, latest.y_km.to_numpy() * 1000)
     cells = [
         {"cx": int(row.cx), "cy": int(row.cy), "latitude": float(la),
          "longitude": float(lo), **pred}
         for (_, row), la, lo, pred in zip(latest.iterrows(), lat, lon, predictions)
     ]
-    return {"as_of": str(latest.created_date.max()), "cells": cells}
+    return {
+        "as_of": metadata["as_of"],
+        "observed_through": metadata["observed_through"],
+        "forecast_start": (as_of + pd.Timedelta(days=1)).date().isoformat(),
+        "forecast_end": (as_of + pd.Timedelta(days=horizon_days)).date().isoformat(),
+        "horizon_days": horizon_days,
+        "crs": metadata["crs"],
+        "cell_size_m": metadata["cell_size_m"],
+        "sampling_method": metadata.get("sampling_method", "unknown"),
+        "cells": cells,
+    }
 
 
 @app.post("/api/predict")
 def predict(payload: PredictionRequest):
     try:
-        return RecurrencePredictor().predict([payload.features])[0]
+        predictor = RecurrencePredictor(MODEL_PATH)
+        result = predictor.predict([payload.features])[0]
+        if predictor.spatial_metadata is not None:
+            result["horizon_days"] = predictor.spatial_metadata["horizon_days"]
+        return result
     except FileNotFoundError as exc:
         raise HTTPException(503, str(exc)) from exc
     except ValueError as exc:
@@ -165,7 +209,9 @@ def hotspots(payload: HotspotRequest):
     try:
         import pandas as pd
 
-        result = detect_hotspots(pd.DataFrame(payload.points), payload.eps_m, payload.min_samples)
+        result = detect_hotspots(
+            pd.DataFrame(payload.points), payload.eps_m, payload.min_samples, crs=payload.crs
+        )
         return {
             "points": result.to_dict(orient="records"),
             "cluster_count": int(result.loc[result.cluster >= 0, "cluster"].nunique()),
@@ -201,6 +247,10 @@ def ai_ask(payload: AnalystQuestionRequest):
         top = sorted(risks, key=lambda row: row["recurrence_probability"], reverse=True)[:10]
         evidence = {
             "as_of": risk_data["as_of"],
+            "observed_through": risk_data.get("observed_through"),
+            "forecast_start": risk_data.get("forecast_start"),
+            "forecast_end": risk_data.get("forecast_end"),
+            "sampling_method": risk_data.get("sampling_method", "unknown"),
             "cell_count": len(risks),
             "risk_band_counts": counts,
             "top_10_recurrence_cells": top,

@@ -39,8 +39,8 @@ with tabs[0]:
         cards = st.columns(4)
         cards[0].metric("Panel rows", f"{summary['panel_rows']:,}")
         cards[1].metric("Spatial cells", f"{summary['spatial_cells']:,}")
-        cards[2].metric("Events in labelled panel", f"{summary['panel_events']:,}")
-        cards[3].metric("Observed through", summary["date_end"])
+        cards[2].metric("Observed events", f"{summary.get('observed_events', summary['panel_events']):,}")
+        cards[3].metric("Observed through", summary.get("observed_through", summary["date_end"]))
         report = get("/api/performance")
         model = get("/api/model")
         st.subheader("Model selection and holdout evaluation")
@@ -59,7 +59,8 @@ with tabs[0]:
         st.caption("Low/Medium/High are relative bands from temporal out-of-fold probabilities, not absolute severity levels.")
         trends = get("/api/analytics/trends")
         trend = pd.DataFrame(trends["daily"])
-        st.subheader("Daily complaint activity in the labelled panel")
+        st.subheader("Daily complaint activity")
+        st.caption(f"Data scope: {trends.get('data_scope', 'labelled')} panel")
         st.plotly_chart(
             px.line(trend, x="created_date", y="complaint_count",
                     labels={"created_date": "Date", "complaint_count": "Complaint count"}),
@@ -82,9 +83,13 @@ with tabs[1]:
         risks = get("/api/risks")
         risk = pd.DataFrame(risks["cells"])
         st.caption(
-            f"Latest observed date: {risks['as_of']} · "
+            f"Feature date: {risks['as_of']} · Observed through: {risks.get('observed_through', risks['as_of'])} · "
             "Risk bands are cohort-relative; recurrence probability is not defect severity."
         )
+        if risks.get("forecast_start"):
+            st.caption(f"Forecast: {risks['forecast_start']} to {risks['forecast_end']} · {risks['horizon_days']} days")
+        if risks.get("sampling_method", "unknown") != "full_geocoded":
+            st.info("Estimates are based on sampled or unverified source coverage, not a complete complaint census.")
         if not risk.empty:
             fig = px.scatter_mapbox(
                 risk, lat="latitude", lon="longitude", color="risk_level", size="risk_score",
@@ -134,7 +139,9 @@ with tabs[3]:
     if submitted:
         try:
             out = post("/api/predict", {"features": features})
-            st.metric("30-day recurrence probability", f"{out['recurrence_probability']:.1%}")
+            horizon = out.get("horizon_days")
+            label = f"{horizon}-day recurrence probability" if horizon else "Recurrence probability"
+            st.metric(label, f"{out['recurrence_probability']:.1%}")
             st.metric("Risk band", out["risk_level"])
             st.json(out)
         except requests.RequestException as exc:

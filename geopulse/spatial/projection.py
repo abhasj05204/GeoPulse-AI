@@ -14,8 +14,8 @@ def coordinates(frame: pd.DataFrame, bounds=None) -> tuple[np.ndarray, np.ndarra
         raise ValueError("latitude and longitude are required")
     if frame.empty:
         raise ValueError("No coordinates supplied")
-    lat = pd.to_numeric(frame["latitude"], errors="coerce").to_numpy(dtype=float)
-    lon = pd.to_numeric(frame["longitude"], errors="coerce").to_numpy(dtype=float)
+    lat = pd.to_numeric(frame["latitude"], errors="coerce").to_numpy(dtype=float, na_value=np.nan)
+    lon = pd.to_numeric(frame["longitude"], errors="coerce").to_numpy(dtype=float, na_value=np.nan)
     valid = np.isfinite(lat) & np.isfinite(lon) & (abs(lat) <= 90) & (abs(lon) <= 180)
     if not valid.all():
         raise ValueError("Coordinates must be finite and within latitude/longitude ranges")
