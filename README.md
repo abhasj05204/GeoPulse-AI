@@ -1,118 +1,124 @@
 # GeoPulse AI
-### Predict. Prioritize. Prevent.
 
-GeoPulse AI is a geospatial machine-learning project that analyses urban infrastructure service requests, detects complaint hotspots, estimates 30-day recurrence risk by spatial cell, and explains model outputs using evidence-grounded Generative AI.
+**Geospatial machine learning for recorded-event recurrence intelligence.**
 
-## Strict project scope
+[![Python quality checks](https://github.com/abhasj05204/GeoPulse-AI/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/abhasj05204/GeoPulse-AI/actions/workflows/ci.yml)
+[![Security audit](https://github.com/abhasj05204/GeoPulse-AI/actions/workflows/security-audit.yml/badge.svg?branch=develop)](https://github.com/abhasj05204/GeoPulse-AI/actions/workflows/security-audit.yml)
 
-1. **ML pipelines:** multi-dataset civic-event acquisition, CSV/Point GeoJSON normalization, validation, dataset-specific category filtering, projected spatial aggregation, leakage-aware temporal and neighboring-cell features, model benchmarking, date-blocked cross-validation, Optuna tuning, XGBoost benchmarking, probability calibration, Isolation Forest, permutation importance and SHAP.
-2. **Backend APIs:** FastAPI endpoints for inference, spatial clustering, cell risk maps, evaluation curves, anomaly maps, local explanations, and optional Gemini-based analytical questions.
-3. **Analytical dashboard:** Streamlit views for model metrics, feature importance, interactive risk maps, DBSCAN hotspot exploration, model diagnostics, anomaly maps, local SHAP explanations and evidence-grounded AI answers.
+GeoPulse converts timestamped geographic event records into spatial and temporal features, estimates recurrence within a defined horizon, and presents the results through FastAPI and an interactive Streamlit dashboard. An optional Gemini analyst selects evidence from actual model and analytical outputs.
 
-No marketing website, authentication, user accounts, subscriptions, payment systems, or unrelated CRUD application is included.
+This is an AIML research portfolio project, not an operational hazard alert system or a SaaS platform. Each dataset has its own trained model and evaluation artifacts.
+
+## Evidence at a glance
+
+| Verified experiment | Selected model | Holdout AP | ROC-AUC | Brier |
+|---|---|---:|---:|---:|
+| NYC 311, bounded 2025 sample, 30-day horizon | Logistic Regression | 0.5730 | 0.6803 | 0.2259 |
+| USGS 2024 catalogue, 14-day horizon | Random Forest | 0.3243 | 0.7483 | 0.0878 |
+
+The USGS prior baseline AP was 0.1110 (approximately 2.92x lower than the selected model). The experiments concern recorded-event recurrence, not severity, seismic hazard or earthquake forecasting. The two domains are not directly comparable. See [verified results and caveats](docs/results.md).
+
+Phase 10's reference checks passed 181 tests, achieved 82% combined statement/branch coverage, and exercised all ten dashboard workspaces in Chromium. The dependency audit reported no known vulnerabilities in that scanned environment; it is not a security certification. Live Gemini remains unverified without an API key in CI.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  A[NYC 311 public data] --> B[Validation and infrastructure filtering]
-  B --> C[Projected spatial cells]
-  C --> D[Temporal and neighbor features]
-  D --> E[Chronological CV and holdout evaluation]
-  E --> F[Saved model and reports]
-  F --> G[FastAPI]
-  G --> H[Streamlit dashboard]
-  G --> I[Gemini evidence-grounded analyst]
+    A["Dataset profile + source"] --> B["Normalize and audit"]
+    B --> C["Projected cell-day history"]
+    C --> D["Historical features and future labels"]
+    D --> E["Purged CV, tuning, calibration"]
+    E --> F["Versioned manifest + model reports"]
+    F --> G["FastAPI services"]
+    G --> H["Streamlit intelligence studio"]
+    G --> I["Bounded evidence inventory"]
+    I --> J["Gemini fact-ID selection"]
+    J --> K["Validated facts / fallback"]
+    K --> H
 ```
 
-See [methodology](docs/methodology.md), [dataset notes](docs/datasets.md), [real-data results](docs/results.md), [API reference](docs/api.md), [GenAI design](docs/genai.md), and [deployment guide](docs/deployment.md).
+[Architecture and data flow](docs/architecture.md) · [ML methodology](docs/methodology.md) · [Model card](docs/model-card.md)
 
-## Local setup
+## What it does
 
-Python 3.11 is recommended.
+- Acquires NYC 311, Chicago 311 or a bounded USGS catalogue; accepts custom CSV and Point GeoJSON using explicit dataset profiles.
+- Builds historical cell and neighbour features; predicts whether at least one event will be recorded in the subsequent target window.
+- Compares Logistic Regression, Random Forest, Histogram Gradient Boosting and XGBoost using purged chronological CV, Optuna tuning, calibration and holdout diagnostics.
+- Supports Isolation Forest anomaly scores, DBSCAN point clustering, permutation importance and approximate probability-space SHAP.
+- Serves dataset-aware coordinate and feature predictions, cached artifacts, spatial risk maps, source metadata and an evidence-grounded analyst.
+- Offers ten dashboard workspaces with interactive maps, exports, model diagnostics and a dark glassmorphism theme.
+
+## Run locally
+
+Python 3.11 is recommended. From the repository root:
 
 ```bash
 python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-pip install -e .
+python -m pip install -e ".[dev]"
 ```
 
-Copy `.env.example` to `.env`. The NYC Open Data token is optional for small downloads. A Gemini API key is needed only for the AI analyst.
-
-## Inspect, acquire, and train
-
-Inspect a raw dataset to verify complaint category values:
+Copy `.env.example` to `.env` and configure only the optional provider keys you need. Train a model before starting inference. For example, acquire the same fixed USGS catalogue scope:
 
 ```bash
-python scripts/inspect_data.py data/raw/nyc311.csv
+python scripts/train.py --dataset usgs_socal --start 2024-01-01 --end 2025-01-01 --full --cell-size-m 20000 --horizon-days 14 --tune --trials 2
 ```
 
-Acquire a bounded, daily-stratified NYC 311 sample and train:
+Alternatively, use an existing trusted source CSV and acquisition manifest, following the [reproduction guide](docs/reproduce.md).
+
+Start the API and dashboard in separate terminals:
 
 ```bash
-python scripts/train.py --start 2025-01-01 --end 2025-10-01 --limit 45000 --cell-size-m 1000
+uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
-
-To tune histogram gradient boosting and Random Forest with Optuna:
-
-```bash
-python scripts/train.py --input data/raw/nyc311.csv --cell-size-m 1000 --tune --trials 15
-```
-
-The default modelling cohort is restricted to configured infrastructure complaint types. Override with `--complaint-types` or `GEOPULSE_INFRA_TYPES` after inspecting source categories. Model selection uses mean temporal cross-validation PR-AUC; the final chronological holdout is reserved for reporting. Risk bands are relative quantiles of out-of-fold training probabilities, not fixed severity levels. The pipeline writes separate training, observed and inference panels, spatial metadata, the calibrated model with anomaly detector and explanation reference, evaluation metrics, diagnostic curves, permutation importance and global SHAP reports locally. Raw data and binary artifacts are excluded from Git.
-
-## Run the API and dashboard
-
-Terminal 1:
-
-```bash
-uvicorn backend.main:app --reload
-```
-
-Terminal 2:
 
 ```bash
 streamlit run dashboard/app.py
 ```
 
-FastAPI Swagger documentation is at `/docs`. Set `GEOPULSE_API_URL` if the API is not at `http://127.0.0.1:8000`.
+Open http://localhost:8501 and select the trained dataset. API documentation: http://127.0.0.1:8000/docs. See [quickstart and troubleshooting](docs/quickstart.md).
 
-## Tests
+## Dashboard walkthrough
+
+Ten dedicated workspaces: Overview, Dataset Explorer, Spatial Intelligence, Hotspot Detection, Risk Prediction, Anomaly Detection, Temporal Analytics, Model Lab, Explainable AI and AI Analyst.
+
+[Actual browser screenshot archive and demo sequence](docs/demo.md) · [Dashboard reference](docs/dashboard.md)
+
+## Quality and reproducibility
 
 ```bash
-pytest
+ruff check geopulse backend dashboard scripts
+python -m coverage run -m pytest
+python -m coverage report --fail-under=80
 ```
 
-GitHub Actions installs dependencies, installs the package in editable mode, and runs the test suite on pull requests and pushes to `main` and `develop`. A separate workflow performs a bounded real-data training smoke run and can upload the model, panel, and evaluation artifacts.
+- [Post-merge Phase 10 CI](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47403605461)
+- [Real-data retraining, API, concurrency and browser regression](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47403140213)
+- [Security audit](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47403605151)
 
-## Interpretation and limitations
+## Documentation
 
-NYC, Chicago and a bounded USGS earthquake catalogue have built-in profiles. Custom event datasets require a JSON schema mapping, timezone and suitable projected CRS. Models are trained independently; see [dataset notes](docs/datasets.md). The model estimates complaint recurrence, not defect severity or engineering risk. Low/Medium/High bands are cohort-relative and not calibrated absolute probabilities. Purged chronological CV, buffered spatial-block diagnostics and probability calibration are implemented. They do not eliminate all spatial dependence or establish operational readiness; a new independent time period and local review are needed. OSM enrichment is not implemented in this version. Performance metrics must come from a documented real-data run; synthetic test fixtures are not performance evidence.
+| Guide | Purpose |
+|---|---|
+| [Quickstart](docs/quickstart.md) | Clean installation, training and first prediction |
+| [Architecture](docs/architecture.md) | Component boundaries and data flow |
+| [Datasets](docs/datasets.md) | Source profiles, sampling and limitations |
+| [Methodology](docs/methodology.md) | Target, features, validation and evaluation |
+| [Results](docs/results.md) | Verified benchmarks and historical comparisons |
+| [Model card](docs/model-card.md) | Intended use and evaluation boundaries |
+| [Reproduction](docs/reproduce.md) | Artifact provenance and reproducible experiments |
+| [API](docs/api.md) | Endpoint contracts |
+| [GenAI](docs/genai.md) | Evidence selection, safeguards and failure states |
+| [Dashboard](docs/dashboard.md) | Workspaces and visualization semantics |
+| [Demo](docs/demo.md) | Browser previews and walkthrough |
+| [Quality](docs/quality.md) | Tests, security and publication recovery |
+| [Deployment](docs/deployment.md) | Existing hosting setup and release prerequisites |
+| [Placement](docs/placement.md) | Evidence-backed resume wording and interview preparation |
+| [Release checklist](docs/release-checklist.md) | Outstanding validation and deployment gates |
 
-For data provenance, the downloader saves a SHA-256 acquisition manifest alongside the raw CSV. The training command writes `data/processed/source_audit.json` automatically. Use `--full` instead of `--limit` to acquire all geocoded records over the selected date range. Bounded samples do not establish true zero-event days; see [dataset notes](docs/datasets.md) for limitations.
+## Scope and limitations
 
-The [advanced benchmark workflow](.github/workflows/advanced-benchmark.yml) reuses the saved Phase 4 evaluation cohort for a controlled comparison. The holdout is reused for development comparison and is not an independent external validation set. See [advanced diagnostic methodology](docs/methodology.md).
+NYC data is sampled; zero recorded events are not proof that no real events occurred. Chicago's upstream acquisition returned HTTP 503; adapter support is tested but no real Chicago benchmark is claimed. USGS is a historical portability experiment, not an earthquake forecast. Live Gemini connectivity still requires separate verification. No authentication, distributed rate limiting, formal penetration test or production load certification is claimed. Production deployment of the redesigned development version is deferred until the release phase.
 
-## Multi-dataset training
-
-NYC remains the default. Train Chicago with `python scripts/train.py --dataset chicago311 --start 2025-01-01 --end 2025-10-01 --limit 45000 --cell-size-m 1000 --tune --trials 3`. For a custom CSV or Point GeoJSON, supply `--dataset`, `--dataset-config` and `--input`; see [example profile](configs/indore.example.json). Separate artifact folders prevent cross-dataset model reuse. Select the trained dataset from the dashboard sidebar or use `?dataset=chicago311` on API requests. This is a reusable event-recurrence pipeline, not a universal model for every geospatial task.
-
-The USGS historical catalogue experiment demonstrates portability to a different event domain: `python scripts/train.py --dataset usgs_socal --start 2024-01-01 --end 2025-01-01 --full --cell-size-m 20000 --horizon-days 14`. This predicts recurrence of recorded catalogue events in an experimental holdout, **not** earthquakes or seismic hazard for operational use. See the [dataset limitations](docs/datasets.md).
-
-### Backend refinement
-
-FastAPI now exposes tagged modular routes, dataset metadata and readiness checks, cached model/report loading with file-change invalidation, validated coordinate-based predictions, risk filtering and date-filtered analytics. The dashboard can request a recurrence estimate directly from a known grid cell's geographic coordinates. See [API contract](docs/api.md) and [backend architecture](docs/architecture.md). The [real artifact API smoke workflow](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47392586311) verifies the Phase 6 USGS model without deployment.
-
-### Grounded generative AI analyst
-
-Ask questions about dataset-specific risk zones, recorded trends, model evaluation, feature importance, unusual activity and exact known grid cells. Gemini selects evidence IDs; GeoPulse validates the selection and renders deterministic facts with citations and mandatory limitations. Without an available Gemini provider, a labelled local evidence fallback remains usable. See [GenAI integration](docs/genai.md) for configuration, verification and interpretation limits.
-
-### GeoPulse Intelligence Studio
-
-The redesigned Streamlit dashboard provides ten dedicated workspaces, a dark glassmorphism theme, dataset-aware navigation, MapLibre risk and anomaly maps, CSV/Point GeoJSON clustering, coordinate predictions, temporal filters, ML diagnostics and grounded AI explanations. See [dashboard usage and interpretation](docs/dashboard.md). The active view is rendered on demand; the backend remains the source of analytical results.
-
-### Quality and release checks
-
-Development checks now include branch-aware coverage, dependency and static security scans, and a real-data retraining/API/Chromium regression workflow. Install `pip install -e ".[dev]"` before running tests. Newly trained CLI bundles include a generation manifest and file hashes; the API rejects incomplete or inconsistent publications. See [quality assurance and release checks](docs/quality.md).
+The project has no marketing website, accounts, subscriptions or unrelated CRUD features. See [quality and release limitations](docs/quality.md).
