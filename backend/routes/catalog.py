@@ -15,10 +15,15 @@ def datasets():
         metadata_path = paths.processed / "spatial_metadata.json"
         metadata = {}
         if metadata_path.is_file():
+            token = _dataset.set(dataset_id)
             try:
-                metadata = read_json(metadata_path)
+                candidate = read_json(metadata_path)
+                if candidate.get("dataset_id", dataset_id) == dataset_id:
+                    metadata = candidate
             except HTTPException:
                 pass
+            finally:
+                _dataset.reset(token)
         profile = PROFILES.get(dataset_id)
         results.append({
             "dataset_id": dataset_id,

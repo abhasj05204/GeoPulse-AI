@@ -39,3 +39,29 @@ def test_generation_change_during_request_is_not_served(monkeypatch):
     response = TestClient(app).get("/api/test-generation")
     assert response.status_code == 503
     assert "mixed generation" not in response.text
+
+
+def test_catalog_verifies_each_dataset_in_its_own_context(tmp_path, monkeypatch):
+    processed = tmp_path / "processed"
+    artifacts = tmp_path / "artifacts"
+    monkeypatch.setattr(core, "DATA_PROCESSED", processed)
+    monkeypatch.setattr(core, "ARTIFACTS", artifacts)
+    for dataset, label in [("nyc311", "NYC event"), ("chicago311", "Chicago event")]:
+        directory = processed if dataset == "nyc311" else processed / dataset
+        output = artifacts if dataset == "nyc311" else artifacts / dataset
+        directory.mkdir(parents=True, exist_ok=True)
+        output.mkdir(parents=True, exist_ok=True)
+        metadata = directory / "spatial_metadata.json"
+        metadata.write_text(json.dumps({"dataset_id": dataset, "event_name": label}))
+        (output / MANIFEST).write_text(json.dumps({
+            "schema_version": 1, "dataset_id": dataset,
+            "files": {"processed": {"spatial_metadata.json": sha256_file(metadata)}},
+        }))
+    client = TestClient(create_app())
+    for selected in ("nyc311", "chicago311"):
+        response = client.get("/api/datasets", params={"dataset": selected})
+        assert response.status_code == 200
+        items = {item["dataset_id"]: item["event_name"] for item in response.json()["datasets"]}
+        assert items["nyc311"] == "NYC event"
+        assert items["chicago311"] == "Chicago event"
+    assert client.get("/api/health").json()["dataset_id"] == "nyc311"
