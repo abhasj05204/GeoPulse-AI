@@ -130,7 +130,7 @@ def download_nyc311(
     return path
 
 
-def validate_complaints(frame: pd.DataFrame) -> pd.DataFrame:
+def validate_with_audit(frame: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     missing = REQUIRED - set(frame.columns)
     if missing:
         raise ValueError(f"Missing required columns: {sorted(missing)}")
@@ -159,18 +159,47 @@ def validate_complaints(frame: pd.DataFrame) -> pd.DataFrame:
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
     df["complaint_type"] = df.complaint_type.astype("string").str.strip()
-    df = df.dropna(subset=["created_date", "latitude", "longitude", "complaint_type"])
-    df = df[
-        df.latitude.between(-90, 90)
-        & df.longitude.between(-180, 180)
-        & df.complaint_type.ne("")
-    ]
+    timestamp_ok = df.created_date.notna()
+    latitude_ok = df.latitude.between(-90, 90)
+    longitude_ok = df.longitude.between(-180, 180)
+    category_ok = df.complaint_type.notna() & df.complaint_type.ne("").fillna(False)
+    valid = timestamp_ok & latitude_ok & longitude_ok & category_ok
+    report = {
+        "raw_rows": len(frame),
+        "invalid_timestamp_rows": int((~timestamp_ok).sum()),
+        "invalid_latitude_rows": int((~latitude_ok).sum()),
+        "invalid_longitude_rows": int((~longitude_ok).sum()),
+        "invalid_category_rows": int((~category_ok).sum()),
+        "invalid_rows": int((~valid).sum()),
+        "latitude_coverage": float(latitude_ok.mean()) if len(df) else 0.0,
+        "longitude_coverage": float(longitude_ok.mean()) if len(df) else 0.0,
+    }
+    df = df.loc[valid].copy()
+    before_dedup = len(df)
+    missing_ids = before_dedup
     if "unique_key" in df:
         # Missing identifiers do not establish that two records are duplicates.
         keys = df["unique_key"].astype("string").str.strip()
         known = keys.notna() & keys.ne("")
+        missing_ids = int((~known).sum())
         df = df.loc[~(known & keys.duplicated())]
-    return df.sort_values("created_date").reset_index(drop=True)
+    df = df.sort_values("created_date").reset_index(drop=True)
+    report.update({
+        "duplicate_rows_removed": before_dedup - len(df),
+        "valid_rows": len(df),
+        "dropped_rows": len(frame) - len(df),
+        "valid_rows_missing_id": missing_ids,
+        "unique_complaint_types": int(df.complaint_type.nunique()),
+        "date_min": None if df.empty else str(df.created_date.min()),
+        "date_max": None if df.empty else str(df.created_date.max()),
+        "top_complaint_types": df.complaint_type.value_counts().head(50).to_dict(),
+    })
+    return df, report
+
+
+def validate_complaints(frame: pd.DataFrame) -> pd.DataFrame:
+    clean, _ = validate_with_audit(frame)
+    return clean
 
 
 def filter_infrastructure_complaints(
