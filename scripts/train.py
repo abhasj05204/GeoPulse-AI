@@ -26,6 +26,8 @@ def main():
     parser.add_argument("--input", help="Existing CSV or Point GeoJSON; otherwise acquire built-in dataset")
     parser.add_argument("--start", default="2023-01-01")
     parser.add_argument("--end", default="2024-01-01")
+    parser.add_argument("--observation-start", type=date.fromisoformat, help="Known local file coverage start, inclusive")
+    parser.add_argument("--observation-end", type=date.fromisoformat, help="Known local file coverage end, inclusive")
     acquisition = parser.add_mutually_exclusive_group()
     acquisition.add_argument("--limit", type=int, default=100000)
     acquisition.add_argument("--full", action="store_true", help="Download all geocoded records")
@@ -39,6 +41,10 @@ def main():
     parser.add_argument("--trials", type=int, default=15)
     args = parser.parse_args()
 
+    if (args.observation_start is None) != (args.observation_end is None):
+        parser.error("Provide both observation boundaries together")
+    if args.observation_start is not None and not args.input:
+        parser.error("Explicit observation coverage applies only to local input files")
     profile = resolve_profile(args.dataset, args.dataset_config)
     paths = dataset_paths(profile.dataset_id)
     crs = args.crs or profile.crs
@@ -84,6 +90,14 @@ def main():
     else:
         start = pd.Timestamp(audit["date_min"]).tz_convert(profile.timezone).normalize().tz_localize(None)
         end = pd.Timestamp(audit["date_max"]).tz_convert(profile.timezone).normalize().tz_localize(None)
+    if args.observation_start is not None:
+        explicit_start = pd.Timestamp(args.observation_start)
+        explicit_end = pd.Timestamp(args.observation_end)
+        if acquisition and (explicit_start != start or explicit_end != end):
+            raise ValueError("Explicit observation dates conflict with the acquisition manifest")
+        if explicit_start > start or explicit_end < end:
+            raise ValueError("Explicit coverage must contain all valid source event dates")
+        start, end = explicit_start, explicit_end
     panel, history, latest = build_panels(
         clean, args.cell_size_m, args.horizon_days, crs=crs,
         timezone=profile.timezone, bounds=bounds, observation_start=start, observation_end=end,
@@ -103,6 +117,7 @@ def main():
         "horizon_days": args.horizon_days,
         "timezone": profile.timezone,
         "bounds": list(bounds) if bounds is not None else None,
+        "observation_start": start.date().isoformat(),
         "observed_through": end.date().isoformat(),
         "as_of": latest.created_date.max().date().isoformat(),
         "source_sha256": audit["sha256"],

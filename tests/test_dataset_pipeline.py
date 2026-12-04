@@ -38,7 +38,8 @@ def test_custom_dataset_training_and_api_isolation(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "dataset_paths", lambda _: paths)
     monkeypatch.setattr(sys, "argv", ["train", "--dataset", "indore", "--dataset-config",
                                      str(config), "--input", str(path),
-                                     "--cell-size-m", "1000", "--horizon-days", "5"])
+                                     "--cell-size-m", "1000", "--horizon-days", "5",
+                                     "--observation-start", "2024-12-30", "--observation-end", "2025-04-12"])
     cli.main()
     assert paths.model.exists()
     assert not (artifacts / "recurrence_model.joblib").exists()
@@ -46,6 +47,9 @@ def test_custom_dataset_training_and_api_isolation(tmp_path, monkeypatch):
     assert metadata["dataset_id"] == "indore"
     assert metadata["timezone"] == "Asia/Kolkata"
     assert metadata["event_categories"] == ["road"]
+    assert metadata["observation_start"] == "2024-12-30"
+    assert metadata["observed_through"] == "2025-04-12"
+    assert metadata["as_of"] == "2025-04-13"
     monkeypatch.setattr(api, "ARTIFACTS", artifacts)
     monkeypatch.setattr(api, "DATA_PROCESSED", processed)
     monkeypatch.setattr(api, "MODEL_PATH", artifacts / "recurrence_model.joblib")
