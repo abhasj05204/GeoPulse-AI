@@ -1,5 +1,6 @@
 """Dataset-specific schema, geography and event interpretation."""
 from dataclasses import dataclass, field
+from math import isfinite
 import re
 from zoneinfo import ZoneInfo
 
@@ -23,6 +24,18 @@ class DatasetProfile:
             raise ValueError("Dataset ID must be a lowercase safe path component")
         ZoneInfo(self.timezone)
         metric_crs(self.crs)
+        if not isinstance(self.event_name, str) or not self.event_name.strip():
+            raise ValueError("Event name must be nonempty")
+        if not isinstance(self.columns, dict):
+            raise ValueError("Column mapping must be an object")
+        if any(not isinstance(value, str) or not value.strip() for value in self.categories):
+            raise ValueError("Categories must be nonempty strings")
+        if self.bounds is not None:
+            if len(self.bounds) != 4 or not all(isfinite(v) for v in self.bounds):
+                raise ValueError("Bounds require four finite coordinates")
+            west, south, east, north = self.bounds
+            if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+                raise ValueError("Invalid geographic bounds")
         if set(self.columns) - set(CANONICAL):
             raise ValueError("Unknown canonical field in column mapping")
         mapped = [self.columns.get(key, key) for key in CANONICAL]

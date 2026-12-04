@@ -72,3 +72,22 @@ def test_missing_mapped_field_is_rejected(tmp_path):
     path.write_text("created_date,latitude,longitude\n2025-01-01,41.8,-87.6\n")
     with pytest.raises(ValueError, match="sr_type"):
         read_events(path, CHICAGO)
+
+
+def test_invalid_custom_profile_rejects_bad_schema():
+    with pytest.raises(ValueError, match="distinct"):
+        DatasetProfile("custom", "UTC", "EPSG:32643", columns={"latitude": "longitude"})
+    with pytest.raises(ValueError, match="bounds"):
+        DatasetProfile("custom", "UTC", "EPSG:32643", bounds=(76, 22, 75, 23))
+
+
+def test_manifest_cannot_be_reused_for_another_dataset(tmp_path):
+    import hashlib
+
+    path = tmp_path / "events.csv"
+    path.write_text("sr_number,sr_type,created_date,latitude,longitude\n001,road,2025-01-01,41.8,-87.6\n")
+    path.with_suffix(".manifest.json").write_text(json.dumps({
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "dataset_id": "nyc311",
+    }))
+    with pytest.raises(ValueError, match="dataset"):
+        inspect_source(path, CHICAGO)

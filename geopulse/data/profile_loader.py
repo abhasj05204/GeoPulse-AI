@@ -21,7 +21,11 @@ def resolve_profile(dataset_id: str, config: str | Path | None = None) -> Datase
     if not {"timezone", "crs", "event_name"}.issubset(values):
         raise ValueError("Custom dataset requires timezone, CRS and event name")
     if "categories" in values:
+        if not isinstance(values["categories"], list):
+            raise ValueError("Categories must be a JSON array")
         values["categories"] = tuple(values["categories"])
     if values.get("bounds") is not None:
+        if not isinstance(values["bounds"], list):
+            raise ValueError("Bounds must be a JSON array")
         values["bounds"] = tuple(values["bounds"])
     return DatasetProfile(dataset_id, **values)
