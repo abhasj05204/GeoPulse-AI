@@ -6,16 +6,13 @@ import logging
 import os
 import time
 from math import isfinite
-from contextvars import ContextVar
-import re
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from geopulse.config import ARTIFACTS, DATA_PROCESSED, MODEL_PATH
 from geopulse.data.profiles import PROFILES
-from geopulse.data.storage import DatasetPaths
+from backend.core import _dataset, _paths, _dataset_ids
 from geopulse.genai.analyst import summarize
 from geopulse.models.inference import RecurrencePredictor
 from geopulse.spatial.hotspots import detect_hotspots
@@ -33,34 +30,12 @@ app = FastAPI(
 )
 
 
-_dataset = ContextVar("dataset_id", default="nyc311")
-
-
-def _paths(dataset_id=None):
-    selected = dataset_id or _dataset.get()
-    if selected == "nyc311":
-        return DatasetPaths(DATA_PROCESSED.parent / "raw", DATA_PROCESSED, ARTIFACTS, MODEL_PATH)
-    artifacts = ARTIFACTS / selected
-    return DatasetPaths(DATA_PROCESSED.parent / "raw" / selected, DATA_PROCESSED / selected,
-                        artifacts, artifacts / "recurrence_model.joblib")
-
-
 def _predictor():
     predictor = RecurrencePredictor(_paths().model)
     metadata = getattr(predictor, "spatial_metadata", None) or {}
     if metadata.get("dataset_id", "nyc311") != _dataset.get():
         raise HTTPException(503, "Model belongs to another dataset")
     return predictor
-
-
-def _dataset_ids():
-    ids = set(PROFILES)
-    if DATA_PROCESSED.exists():
-        for path in DATA_PROCESSED.iterdir():
-            if path.is_dir() and re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", path.name):
-                if (path / "spatial_metadata.json").is_file():
-                    ids.add(path.name)
-    return sorted(ids, key=lambda value: (value != "nyc311", value))
 
 
 @app.get("/api/datasets")

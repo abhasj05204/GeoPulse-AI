@@ -3,10 +3,11 @@ import json
 from fastapi.testclient import TestClient
 
 import backend.main as api
+import backend.core as core
 
 
 def test_advanced_reports_and_missing_artifacts(tmp_path, monkeypatch):
-    monkeypatch.setattr(api, "ARTIFACTS", tmp_path)
+    monkeypatch.setattr(core, "ARTIFACTS", tmp_path)
     client = TestClient(api.app)
     assert client.get("/api/evaluation/curves").status_code == 503
     assert client.get("/api/explain/shap").status_code == 503

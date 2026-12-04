@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from pyproj import Transformer
 
 import backend.main as api
+import backend.core as core
 import scripts.train as cli
 from geopulse.data.storage import DatasetPaths
 
@@ -50,9 +51,9 @@ def test_custom_dataset_training_and_api_isolation(tmp_path, monkeypatch):
     assert metadata["observation_start"] == "2024-12-30"
     assert metadata["observed_through"] == "2025-04-12"
     assert metadata["as_of"] == "2025-04-13"
-    monkeypatch.setattr(api, "ARTIFACTS", artifacts)
-    monkeypatch.setattr(api, "DATA_PROCESSED", processed)
-    monkeypatch.setattr(api, "MODEL_PATH", artifacts / "recurrence_model.joblib")
+    monkeypatch.setattr(core, "ARTIFACTS", artifacts)
+    monkeypatch.setattr(core, "DATA_PROCESSED", processed)
+    monkeypatch.setattr(core, "MODEL_PATH", artifacts / "recurrence_model.joblib")
     client = TestClient(api.app)
     assert client.get("/api/health").json()["model_available"] is False
     assert client.get("/api/health?dataset=indore").json()["model_available"] is True

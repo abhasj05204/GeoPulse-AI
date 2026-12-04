@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 import logging
 import pandas as pd
 import backend.main as api
+import backend.core as core
 client=TestClient(api.app)
 
 def test_health(caplog):
@@ -32,7 +33,7 @@ def test_ai_ask_passes_current_evidence(monkeypatch):
     assert captured["risk_band_counts"]["High"]==1
 
 def test_trends_endpoint_returns_daily_aggregates(tmp_path,monkeypatch):
-    monkeypatch.setattr(api,"DATA_PROCESSED",tmp_path)
+    monkeypatch.setattr(core, "DATA_PROCESSED",tmp_path)
     pd.DataFrame({"created_date":["2025-01-01","2025-01-01","2025-01-02"],"count":[2,3,4]}).to_csv(tmp_path/"cell_day_panel.csv",index=False)
     response=client.get("/api/analytics/trends")
     assert response.status_code==200

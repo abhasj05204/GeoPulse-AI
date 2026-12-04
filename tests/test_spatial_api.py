@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from pyproj import Transformer
 
 import backend.main as api
+import backend.core as core
 
 
 @pytest.fixture
@@ -37,8 +38,8 @@ def spatial_artifacts(tmp_path, monkeypatch):
             assert rows[0]["count_7d"] == 3
             return [{"recurrence_probability": 0.6, "risk_level": "High", "risk_score": 60}]
 
-    monkeypatch.setattr(api, "DATA_PROCESSED", tmp_path)
-    monkeypatch.setattr(api, "MODEL_PATH", model_path)
+    monkeypatch.setattr(core, "DATA_PROCESSED", tmp_path)
+    monkeypatch.setattr(core, "MODEL_PATH", model_path)
     monkeypatch.setattr(api, "RecurrencePredictor", Predictor)
     return snapshot, meta_path
 
@@ -82,7 +83,7 @@ def test_risk_api_never_falls_back_to_labelled_panel(spatial_artifacts):
 
 
 def test_trends_prefer_observed_history(tmp_path, monkeypatch):
-    monkeypatch.setattr(api, "DATA_PROCESSED", tmp_path)
+    monkeypatch.setattr(core, "DATA_PROCESSED", tmp_path)
     (tmp_path / "cell_day_panel.csv").write_text("created_date,count\n2025-01-01,1\n")
     (tmp_path / "observed_panel.csv").write_text("created_date,count\n2025-01-01,1\n2025-01-02,3\n")
     result = TestClient(api.app).get("/api/analytics/trends").json()
