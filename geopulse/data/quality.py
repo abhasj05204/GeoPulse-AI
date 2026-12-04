@@ -16,6 +16,9 @@ def inspect_source(path: str | Path, profile: DatasetProfile = NYC) -> tuple[pd.
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     clean, report = normalize_events(source, profile)
+    with source.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != digest.hexdigest():
+            raise ValueError("Source changed during normalization; retry with a stable file")
     report["source_file"] = source.name
     report["sha256"] = digest.hexdigest()
     manifest_path = source.with_suffix(".manifest.json")

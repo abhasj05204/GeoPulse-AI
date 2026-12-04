@@ -136,3 +136,18 @@ def test_incomplete_page_does_not_publish_source(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="incomplete page"):
         download_nyc311(path, date(2025, 1, 1), date(2025, 1, 2), None)
     assert not path.exists()
+
+
+def test_source_changed_during_normalization_is_rejected(tmp_path, monkeypatch):
+    from geopulse.data import quality
+
+    path = tmp_path / "source.csv"
+    path.write_text("before")
+
+    def changed(source, profile):
+        source.write_text("after")
+        return pd.DataFrame(), {}
+
+    monkeypatch.setattr(quality, "normalize_events", changed)
+    with pytest.raises(ValueError, match="changed during normalization"):
+        inspect_source(path)
