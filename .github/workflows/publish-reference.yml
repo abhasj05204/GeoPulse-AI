@@ -1,0 +1,66 @@
+name: Publish verified deployment bundle
+on:
+  push:
+    branches: [feat/phase-12-release]
+    paths:
+      - '.github/workflows/publish-reference.yml'
+      - 'scripts/package_reference.py'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -e .
+      - uses: actions/download-artifact@v4
+        with:
+          name: geopulse-real-data-training-artifacts
+          run-id: 47323650092
+          github-token: ${{ github.token }}
+          path: reference-nyc
+      - uses: actions/download-artifact@v4
+        with:
+          name: geopulse-phase5-benchmark
+          run-id: 47386002164
+          github-token: ${{ github.token }}
+          path: reference-nyc/artifacts
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-regression-evidence
+          run-id: 47410761411
+          github-token: ${{ github.token }}
+          path: reference-usgs
+      - run: python scripts/package_reference.py --nyc reference-nyc --usgs reference-usgs/qa-bundle --output release-bundle
+      - name: Verify both packaged datasets before publishing
+        run: |
+          unzip -q release-bundle/geopulse-reference.zip -d verify-bundle
+          GEOPULSE_STORAGE_DIR=verify-bundle python - <<'PY'
+          from fastapi.testclient import TestClient
+          from backend.main import app
+          client = TestClient(app)
+          for dataset in ("nyc311", "usgs_socal"):
+              params = {"dataset": dataset}
+              for endpoint in ("ready", "datasets/metadata", "performance", "analytics/summary", "features/sample", "risks", "anomalies", "explain/shap", "evaluation/curves"):
+                  r = client.get("/api/" + endpoint, params=params)
+                  assert r.status_code == 200, (dataset, endpoint, r.status_code, r.text[:200])
+              sample = client.get("/api/features/sample", params=params).json()
+              result = client.post("/api/predict/location", params=params, json={"latitude": sample["latitude"], "longitude": sample["longitude"], "include_explanation": True})
+              assert result.status_code == 200, result.text
+              assert result.json()["explanation"]["additivity_error"] < 1e-6
+              print("PACKAGED_DATASET_VERIFIED:", dataset)
+          PY
+      - name: Publish immutable reference bundle
+        run: |
+          gh release create geopulse-models-v1 release-bundle/geopulse-reference.zip release-bundle/geopulse-reference.sha256 --target "$GITHUB_SHA" --title "GeoPulse verified historical model bundles v1" --notes "Historical NYC Phase 5 model with Phase 4 panels and USGS final regression bundle. Both verified by CI. Not a forecast or live incident system." --prerelease
