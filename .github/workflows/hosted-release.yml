@@ -1,0 +1,27 @@
+name: Hosted release verification
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hosted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GEOPULSE_EXPECTED_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/smoke_hosted.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hosted-dashboard-evidence
+          path: hosted-preview/
+          if-no-files-found: warn

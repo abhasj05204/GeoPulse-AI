@@ -41,3 +41,5 @@ Historical activity windows, neighbouring-cell counts, recency, calendar feature
 ## Maintenance
 
 Train independently for new datasets and observation periods. Inspect source audit, feature schema, temporal split, baseline, calibration, spatial diagnostics and integrity manifest before use. Store only trusted generated joblib files; do not load untrusted serialized artifacts. See [quality](quality.md) and [release checklist](release-checklist.md).
+
+Deployment note: global SHAP reports retain the training-time SHAP library estimator. Local serving uses a memory-bounded interventional Shapley approximation with six deterministic paired forward/reverse permutation paths and the saved development background. Local values can differ from the library approximation; their sum plus the reference probability equals the explained probability within numerical tolerance.

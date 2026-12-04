@@ -1,3 +1,6 @@
+import os
+import re
+
 from fastapi import APIRouter, HTTPException
 
 from backend.core import _dataset, _paths, _dataset_ids
@@ -71,3 +74,9 @@ def readiness():
     for filename in ("evaluation.json", "feature_importance.json"):
         read_json(paths.artifacts / filename)
     return {"status": "ready", "dataset_id": _dataset.get()}
+
+
+@router.get("/api/release")
+def release_identity():
+    commit = os.getenv("RENDER_GIT_COMMIT", "")
+    return {"commit": commit if re.fullmatch(r"[a-f0-9]{40}", commit) else None}
