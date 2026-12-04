@@ -57,7 +57,7 @@ def download_usgs_socal(output: str | Path, start: date, end: date) -> Path:
             "orderby": "time-asc",
         }
         frame = _download(params)
-        stamps = pd.to_datetime(frame.time, utc=True, errors="raise")
+        stamps = pd.to_datetime(frame.time, utc=True, errors="raise", format="ISO8601")
         if stamps.isna().any():
             raise ValueError("Missing USGS origin time")
         # USGS endtime is inclusive; enforce the half-open observation interval.
