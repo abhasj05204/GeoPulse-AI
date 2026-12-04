@@ -48,7 +48,14 @@ def test_label_matches_independent_future_window_oracle():
 
 @pytest.mark.parametrize("horizon", [1, 5, 14])
 def test_all_cv_and_holdout_labels_end_before_evaluation(horizon):
-    panel, _, _ = build_panels(events(), 1000, horizon)
+    # Periodic cells include both classes even at the longest horizon.
+    records = []
+    transformer = Transformer.from_crs("EPSG:32618", "EPSG:4326", always_xy=True)
+    for cell, period in enumerate([23, 11, 7]):
+        lon, lat = transformer.transform(585500 + cell * 1000, 4506500)
+        for day in pd.date_range("2025-01-01", periods=220)[::period]:
+            records.append({"created_date": day, "latitude": lat, "longitude": lon})
+    panel, _, _ = build_panels(pd.DataFrame(records), 1000, horizon)
     train, test, cutoff, _ = chronological_holdout(panel, horizon)
     assert train.created_date.max() + pd.Timedelta(days=horizon) < cutoff
     assert test.created_date.min() == cutoff
