@@ -1,0 +1,38 @@
+name: Dependency and static security audit
+on:
+  push:
+    branches: [develop, main, feat/phase-10-quality]
+    paths:
+      - '.github/workflows/security-audit.yml'
+      - 'requirements.txt'
+      - 'pyproject.toml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -e .
+      - run: pip check
+      - run: python -m pip freeze > dependency-inventory.txt
+      - run: pip install pip-audit bandit
+      - name: Audit resolved dependencies against vulnerability advisories
+        run: pip-audit --local --format json --output dependency-audit.json
+      - name: Scan application code for medium/high severity findings
+        if: always()
+        run: bandit -r backend geopulse dashboard scripts -ll -ii -f json -o static-security.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-audit
+          path: |
+            dependency-inventory.txt
+            dependency-audit.json
+            static-security.json
+          if-no-files-found: warn
