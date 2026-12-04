@@ -18,7 +18,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -e .
+      - run: pip install --upgrade "setuptools>=84.1.0"
+      - run: pip install -e ".[dev]"
       - run: pip check
       - run: python -m pip freeze > dependency-inventory.txt
       - run: pip install pip-audit bandit
