@@ -12,6 +12,7 @@ class RecurrencePredictor:
             raise FileNotFoundError(f"Model artifact missing: {path}")
 
         artifact = joblib.load(path)
+        self.spatial_metadata = artifact.get("spatial_metadata")
         self.model = artifact["model"]
         self.model_name = artifact["model_name"]
         self.features = artifact["feature_columns"]

@@ -9,8 +9,8 @@ Run locally with `uvicorn backend.main:app --reload`. Interactive OpenAPI docume
 | GET | `/api/performance` | Chronological holdout and temporal CV evaluation, including prior baseline |
 | GET | `/api/explain` | Holdout permutation feature importance |
 | GET | `/api/analytics/summary` | Processed panel and spatial-cell summary |
-| GET | `/api/analytics/trends` | Daily complaint counts represented in the labelled panel |
-| GET | `/api/risks` | Latest cell-level recurrence predictions and map coordinates |
+| GET | `/api/analytics/trends` | Daily complaint counts from observed history (legacy labelled fallback) |
+| GET | `/api/risks` | Latest feature-only snapshot predictions, forecast dates and map coordinates |
 | POST | `/api/predict` | Recurrence probability for engineered cell features |
 | POST | `/api/hotspots` | DBSCAN clusters for supplied coordinates |
 | POST | `/api/ai/ask` | Natural-language question grounded in current model and spatial evidence |
@@ -23,3 +23,5 @@ Prediction request example (values are illustrative):
 ```
 
 Use the same grid size, projection, and feature pipeline as model training. Low/Medium/High labels are relative bands derived from temporal out-of-fold probabilities, not calibrated absolute risk or defect severity. A 503 response indicates a missing artifact, data panel, or external credential; 422 indicates invalid input.
+
+`/api/risks` requires the new inference snapshot and matching spatial metadata stored in the model. Old models must be retrained; the API returns 503 instead of silently serving outdated labelled rows. `as_of` is the feature date, `observed_through` is the last observation date, and `forecast_start`/`forecast_end` describe the actual inclusive prediction window. `/api/hotspots` uses geographic haversine distance by default and optionally accepts `crs` for a suitable metre-based projection.

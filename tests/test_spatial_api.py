@@ -1,0 +1,97 @@
+import hashlib
+import json
+
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+from pyproj import Transformer
+
+import backend.main as api
+
+
+@pytest.fixture
+def spatial_artifacts(tmp_path, monkeypatch):
+    x, y = Transformer.from_crs("EPSG:4326", "EPSG:32643", always_xy=True).transform(75.86, 22.72)
+    snapshot = tmp_path / "inference_snapshot.csv"
+    pd.DataFrame({
+        "cx": [1], "cy": [2], "created_date": ["2025-01-11"],
+        "x_km": [x / 1000], "y_km": [y / 1000], "count_7d": [3],
+    }).to_csv(snapshot, index=False)
+    metadata = {
+        "as_of": "2025-01-11", "observed_through": "2025-01-10",
+        "crs": "EPSG:32643", "cell_size_m": 1000, "horizon_days": 5,
+        "sampling_method": "daily_random_block",
+        "snapshot_sha256": hashlib.sha256(snapshot.read_bytes()).hexdigest(),
+    }
+    meta_path = tmp_path / "spatial_metadata.json"
+    meta_path.write_text(json.dumps(metadata))
+    model_path = tmp_path / "model.joblib"
+    model_path.touch()
+
+    class Predictor:
+        def __init__(self, path):
+            assert path == model_path
+            self.spatial_metadata = metadata
+
+        def predict(self, rows):
+            assert rows[0]["count_7d"] == 3
+            return [{"recurrence_probability": 0.6, "risk_level": "High", "risk_score": 60}]
+
+    monkeypatch.setattr(api, "DATA_PROCESSED", tmp_path)
+    monkeypatch.setattr(api, "MODEL_PATH", model_path)
+    monkeypatch.setattr(api, "RecurrencePredictor", Predictor)
+    return snapshot, meta_path
+
+
+def test_risk_api_uses_latest_snapshot_and_correct_crs(spatial_artifacts):
+    response = TestClient(api.app).get("/api/risks")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["observed_through"] == "2025-01-10"
+    assert data["as_of"] == "2025-01-11"
+    assert data["forecast_start"] == "2025-01-12"
+    assert data["forecast_end"] == "2025-01-16"
+    assert data["horizon_days"] == 5
+    assert data["cells"][0]["longitude"] == pytest.approx(75.86)
+    assert data["cells"][0]["latitude"] == pytest.approx(22.72)
+
+
+def test_risk_api_rejects_tampered_snapshot(spatial_artifacts):
+    snapshot, _ = spatial_artifacts
+    snapshot.write_text(snapshot.read_text().replace(",3", ",4"))
+    response = TestClient(api.app).get("/api/risks")
+    assert response.status_code == 503
+    assert "fingerprint" in response.json()["detail"]
+
+
+def test_risk_api_rejects_mismatched_metadata(spatial_artifacts):
+    _, metadata = spatial_artifacts
+    original = json.loads(metadata.read_text())
+    original["cell_size_m"] = 500
+    metadata.write_text(json.dumps(original))
+    response = TestClient(api.app).get("/api/risks")
+    assert response.status_code == 503
+    assert "do not match" in response.json()["detail"]
+
+
+def test_risk_api_never_falls_back_to_labelled_panel(spatial_artifacts):
+    snapshot, _ = spatial_artifacts
+    snapshot.unlink()
+    snapshot.with_name("cell_day_panel.csv").write_text("created_date,count\n2024-01-01,2\n")
+    assert TestClient(api.app).get("/api/risks").status_code == 503
+
+
+def test_trends_prefer_observed_history(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "DATA_PROCESSED", tmp_path)
+    (tmp_path / "cell_day_panel.csv").write_text("created_date,count\n2025-01-01,1\n")
+    (tmp_path / "observed_panel.csv").write_text("created_date,count\n2025-01-01,1\n2025-01-02,3\n")
+    result = TestClient(api.app).get("/api/analytics/trends").json()
+    assert result["data_scope"] == "observed"
+    assert result["daily"][-1]["complaint_count"] == 3
+
+
+def test_hotspot_api_rejects_out_of_range_coordinates():
+    response = TestClient(api.app).post("/api/hotspots", json={
+        "points": [{"latitude": 91, "longitude": 75}, {"latitude": 22, "longitude": 75}],
+    })
+    assert response.status_code == 422

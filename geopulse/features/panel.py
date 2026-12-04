@@ -1,50 +1,61 @@
-"""Build cell/day rows with historical temporal and local spatial features."""
+"""Construct historical cell-day features and a separate inference snapshot."""
 import numpy as np
 import pandas as pd
-from pyproj import Transformer
 
-FEATURES = [
-    "count_7d", "count_30d", "count_90d", "mean_daily_30d",
-    "days_since_last", "neighbor_count_30d", "day_of_week",
-    "month", "x_km", "y_km",
-]
+from geopulse.config import FEATURE_COLUMNS
+from geopulse.spatial.projection import DEFAULT_CRS, project_points
+
+FEATURES = FEATURE_COLUMNS
+CELL_KEYS = ["cx", "cy"]
+MAX_PANEL_ROWS = 5_000_000
 
 
-def build_panel(
-    complaints: pd.DataFrame, cell_size_m: int = 500, horizon_days: int = 30
+def build_feature_panel(
+    complaints: pd.DataFrame, cell_size_m: int = 500, *,
+    crs: str = DEFAULT_CRS, timezone: str = "America/New_York",
+    bounds=None, observation_start=None, observation_end=None,
 ) -> pd.DataFrame:
-    if cell_size_m <= 0 or horizon_days <= 0:
-        raise ValueError("Cell size and horizon must be positive")
-
-    df = complaints.copy()
+    """Include one extra feature-only day after the observed data window."""
+    if cell_size_m <= 0:
+        raise ValueError("Cell size must be positive")
     required = {"created_date", "latitude", "longitude"}
-    if not required.issubset(df):
-        raise ValueError(f"Missing columns: {sorted(required - set(df))}")
-    if df.empty:
+    if not required.issubset(complaints):
+        raise ValueError(f"Missing columns: {sorted(required - set(complaints))}")
+    if complaints.empty:
         raise ValueError("No valid complaint records were supplied")
 
+    df = complaints.copy()
     parsed = pd.to_datetime(df.created_date, errors="coerce")
     if parsed.dt.tz is None:
-        parsed = parsed.dt.tz_localize("America/New_York")
+        parsed = parsed.dt.tz_localize(timezone, ambiguous="NaT", nonexistent="NaT")
     else:
-        parsed = parsed.dt.tz_convert("America/New_York")
-    df["created_date"] = parsed.dt.floor("D").dt.tz_localize(None)
+        parsed = parsed.dt.tz_convert(timezone)
+    if parsed.isna().any():
+        raise ValueError("Invalid or ambiguous complaint timestamps")
+    df["created_date"] = parsed.dt.normalize().dt.tz_localize(None)
 
-    transformer = Transformer.from_crs("EPSG:4326", "EPSG:32618", always_xy=True)
-    x, y = transformer.transform(df.longitude.to_numpy(), df.latitude.to_numpy())
+    x, y = project_points(df, crs, bounds)
     df["cx"] = np.floor(np.asarray(x) / cell_size_m).astype(int)
     df["cy"] = np.floor(np.asarray(y) / cell_size_m).astype(int)
 
-    daily = df.groupby(["cx", "cy", "created_date"]).size().rename("count").reset_index()
-    dates = pd.date_range(daily.created_date.min(), daily.created_date.max(), freq="D")
-    cells = daily[["cx", "cy"]].drop_duplicates()
-    grid = (
-        cells.assign(_k=1)
-        .merge(pd.DataFrame({"created_date": dates, "_k": 1}), on="_k")
-        .drop(columns="_k")
-    )
-    panel = grid.merge(daily, on=["cx", "cy", "created_date"], how="left").fillna({"count": 0})
-    panel = panel.sort_values(["cx", "cy", "created_date"]).reset_index(drop=True)
+    daily = df.groupby(CELL_KEYS + ["created_date"]).size().rename("count").reset_index()
+    first = daily.created_date.min()
+    last = daily.created_date.max()
+    start = first if observation_start is None else pd.Timestamp(observation_start).normalize()
+    end = last if observation_end is None else pd.Timestamp(observation_end).normalize()
+    if start.tzinfo is not None or end.tzinfo is not None:
+        raise ValueError("Observation boundaries must be local calendar dates")
+    if start > first or end < last or start > end:
+        raise ValueError("Observation boundaries must contain all complaint dates")
+
+    dates = pd.date_range(start, end + pd.Timedelta(days=1), freq="D")
+    cells = daily[CELL_KEYS].drop_duplicates()
+    if len(cells) * len(dates) > MAX_PANEL_ROWS:
+        raise ValueError("Spatial panel exceeds row limit; use a larger grid or shorter interval")
+    grid = cells.merge(pd.DataFrame({"created_date": dates}), how="cross")
+    panel = grid.merge(daily, on=CELL_KEYS + ["created_date"], how="left")
+    panel["count"] = panel["count"].fillna(0).astype(int)
+    panel = panel.sort_values(CELL_KEYS + ["created_date"]).reset_index(drop=True)
 
     grouped = panel.groupby(["cx", "cy"], sort=False)["count"]
     prior = grouped.shift(1).fillna(0)
@@ -85,9 +96,36 @@ def build_panel(
     panel["x_km"] = (panel.cx + 0.5) * cell_size_m / 1000
     panel["y_km"] = (panel.cy + 0.5) * cell_size_m / 1000
 
-    future = panel.groupby(["cx", "cy"], sort=False)["count"].transform(
+    return panel
+
+
+def label_panel(history: pd.DataFrame, horizon_days: int = 30) -> pd.DataFrame:
+    if horizon_days <= 0:
+        raise ValueError("Prediction horizon must be positive")
+    panel = history.copy()
+    future = panel.groupby(CELL_KEYS, sort=False)["count"].transform(
         lambda s: s.shift(-1).iloc[::-1].rolling(horizon_days, min_periods=1).sum().iloc[::-1]
     )
     panel["target"] = future.gt(0).astype("int8")
-    remaining = panel.groupby(["cx", "cy"]).cumcount(ascending=False)
+    remaining = panel.groupby(CELL_KEYS).cumcount(ascending=False)
     return panel[remaining >= horizon_days].dropna(subset=FEATURES).reset_index(drop=True)
+
+
+def build_panels(
+    complaints: pd.DataFrame, cell_size_m: int = 500, horizon_days: int = 30,
+    **kwargs,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Return labelled training data, observed history and latest feature-only rows."""
+    features = build_feature_panel(complaints, cell_size_m, **kwargs)
+    snapshot_date = features.created_date.max()
+    history = features[features.created_date < snapshot_date].reset_index(drop=True)
+    latest = features[features.created_date == snapshot_date].drop(columns="count").reset_index(drop=True)
+    return label_panel(history, horizon_days), history, latest
+
+
+def build_panel(
+    complaints: pd.DataFrame, cell_size_m: int = 500, horizon_days: int = 30,
+    **kwargs,
+) -> pd.DataFrame:
+    training, _, _ = build_panels(complaints, cell_size_m, horizon_days, **kwargs)
+    return training
