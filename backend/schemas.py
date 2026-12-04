@@ -117,3 +117,31 @@ class DatasetCatalog(BaseModel):
 class ManualPredictionResponse(PredictionResult):
     dataset_id: str
     horizon_days: int | None = None
+
+
+class EvidenceFact(BaseModel):
+    id: str
+    source: str
+    text: str
+
+
+class EvidenceInventory(BaseModel):
+    facts: list[EvidenceFact]
+    limitations: list[str]
+    unavailable: list[str]
+
+
+class AnalystResponse(BaseModel):
+    summary: str
+    status: Literal["answered", "insufficient", "fallback"]
+    mode: Literal["gemini", "local"]
+    provider_model: str | None
+    provider_error: str | None
+    citations: list[EvidenceFact]
+    evidence_used: EvidenceInventory
+
+
+class AnalystStatus(BaseModel):
+    configured: bool
+    fallback_available: bool
+    grounding: Literal["validated_evidence_selection"]
