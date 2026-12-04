@@ -104,3 +104,7 @@ The USGS historical catalogue experiment demonstrates portability to a different
 ### Backend refinement
 
 FastAPI now exposes tagged modular routes, dataset metadata and readiness checks, cached model/report loading with file-change invalidation, validated coordinate-based predictions, risk filtering and date-filtered analytics. The dashboard can request a recurrence estimate directly from a known grid cell's geographic coordinates. See [API contract](docs/api.md) and [backend architecture](docs/architecture.md). The [real artifact API smoke workflow](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47392586311) verifies the Phase 6 USGS model without deployment.
+
+### Grounded generative AI analyst
+
+Ask questions about dataset-specific risk zones, recorded trends, model evaluation, feature importance, unusual activity and exact known grid cells. Gemini selects evidence IDs; GeoPulse validates the selection and renders deterministic facts with citations and mandatory limitations. Without an available Gemini provider, a labelled local evidence fallback remains usable. See [GenAI integration](docs/genai.md) for configuration, verification and interpretation limits.
