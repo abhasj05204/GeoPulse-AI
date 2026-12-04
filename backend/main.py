@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import time
+from math import isfinite
 
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -99,6 +100,38 @@ def explain():
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _advanced_report(filename: str):
+    path = ARTIFACTS / filename
+    if not path.exists():
+        raise HTTPException(503, "Advanced model report missing; retrain the model")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@app.get("/api/evaluation/curves")
+def evaluation_curves():
+    return _advanced_report("evaluation_curves.json")
+
+
+@app.get("/api/explain/shap")
+def shap_importance():
+    return _advanced_report("shap_importance.json")
+
+
+@app.post("/api/explain/prediction")
+def explain_prediction(payload: PredictionRequest):
+    try:
+        predictor = RecurrencePredictor(MODEL_PATH)
+        if predictor.explanation_background is None:
+            raise HTTPException(503, "SHAP reference unavailable; retrain the model")
+        if not all(isfinite(value) for value in payload.features.values()):
+            raise ValueError("Prediction features must be finite")
+        return predictor.explain(payload.features)
+    except FileNotFoundError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @app.get("/api/analytics/summary")
 def analytics_summary():
     import pandas as pd
@@ -137,8 +170,7 @@ def analytics_trends():
     }
 
 
-@app.get("/api/risks")
-def latest_risks():
+def _spatial_snapshot():
     import pandas as pd
 
     snapshot_path = DATA_PROCESSED / "inference_snapshot.csv"
@@ -164,7 +196,6 @@ def latest_risks():
             or latest.duplicated(["cx", "cy"]).any()
         ):
             raise ValueError("Invalid inference snapshot dates or cells")
-        predictions = predictor.predict(latest.to_dict(orient="records"))
         lon, lat = cell_centers(latest, metadata["crs"])
         as_of = pd.Timestamp(metadata["as_of"])
         horizon_days = int(metadata["horizon_days"])
@@ -173,6 +204,18 @@ def latest_risks():
     except (ValueError, KeyError, TypeError, FileNotFoundError) as exc:
         raise HTTPException(503, f"Invalid spatial artifacts: {exc}; rerun training") from exc
 
+    return predictor, latest, metadata, lon, lat, as_of, horizon_days
+
+
+@app.get("/api/risks")
+def latest_risks():
+    import pandas as pd
+
+    predictor, latest, metadata, lon, lat, as_of, horizon_days = _spatial_snapshot()
+    try:
+        predictions = predictor.predict(latest.to_dict(orient="records"))
+    except ValueError as exc:
+        raise HTTPException(503, f"Invalid spatial features: {exc}") from exc
     cells = [
         {"cx": int(row.cx), "cy": int(row.cy), "latitude": float(la),
          "longitude": float(lo), **pred}
@@ -188,6 +231,33 @@ def latest_risks():
         "cell_size_m": metadata["cell_size_m"],
         "sampling_method": metadata.get("sampling_method", "unknown"),
         "cells": cells,
+    }
+
+
+@app.get("/api/anomalies")
+def latest_anomalies():
+    predictor, latest, metadata, lon, lat, _, _ = _spatial_snapshot()
+    if predictor.anomaly_detector is None:
+        raise HTTPException(503, "Anomaly detector unavailable; retrain the model")
+    try:
+        scores = predictor.anomalies(latest.to_dict(orient="records"))
+    except ValueError as exc:
+        raise HTTPException(503, f"Invalid anomaly features: {exc}") from exc
+    cells = [
+        {"cx": int(row.cx), "cy": int(row.cy), "latitude": float(la),
+         "longitude": float(lo), **score}
+        for (_, row), la, lo, score in zip(latest.iterrows(), lat, lon, scores)
+    ]
+    cells.sort(key=lambda row: row["anomaly_score"], reverse=True)
+    return {
+        "as_of": metadata["as_of"],
+        "observed_through": metadata["observed_through"],
+        "threshold": predictor.anomaly_detector["threshold"],
+        "reference_quantile": predictor.anomaly_detector["reference_quantile"],
+        "flagged_cells": sum(row["is_anomaly"] for row in cells),
+        "cell_count": len(cells),
+        "cells": cells,
+        "interpretation": "Unusual activity relative to development observations, not verified incidents.",
     }
 
 
