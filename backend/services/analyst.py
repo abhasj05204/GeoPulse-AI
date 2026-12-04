@@ -65,6 +65,8 @@ def collect_evidence(payload: AnalystQuestionRequest):
             if not items:
                 unavailable.append(topic)
             facts.extend(items)
+            if topic == "risk" and items:
+                limits.append(items[0].text)
         except HTTPException as exc:
             if exc.status_code != 503:
                 raise
@@ -93,6 +95,7 @@ def collect_evidence(payload: AnalystQuestionRequest):
                 unavailable.append("local_shap")
             facts.extend(location_facts(result))
     if facts:
+        limits.insert(0, f"Dataset: {dataset}.")
         facts.insert(0, Fact("dataset.identity", "/api/datasets",
                              f"Selected dataset: {dataset}. Retrieved topics: {', '.join(topics)}."))
     return Evidence(tuple(facts), tuple(limits), tuple(unavailable))

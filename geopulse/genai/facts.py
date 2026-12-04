@@ -13,8 +13,8 @@ def number(value, digits=4):
 
 def risk_facts(data):
     cells = data["cells"]
-    scope = (f"Snapshot {data['as_of']}; observed through {data.get('observed_through')}; "
-             f"target window {data.get('forecast_start')} to {data.get('forecast_end')}.")
+    scope = (f"Event: {data.get('event_name', 'recorded event')}. Snapshot {data['as_of']}; observed through {data.get('observed_through')}; "
+             f"target window {data.get('forecast_start')} to {data.get('forecast_end')}; coverage {data.get('sampling_method', 'unknown')}.")
     counts = {level: sum(row["risk_level"] == level for row in cells)
               for level in ("High", "Medium", "Low")}
     facts = [Fact("risk.scope", "/api/risks", scope),
@@ -74,7 +74,7 @@ def model_facts(report):
                   f"{report.get('temporal_cutoff', 'unavailable')}.")]
     if selected:
         facts.append(Fact("model.metrics", "/api/performance",
-                          f"Selected model holdout average precision: {number(selected.get('pr_auc'))}; "
+                          f"{name} holdout average precision: {number(selected.get('pr_auc'))}; "
                           f"ROC-AUC: {number(selected.get('roc_auc'))}; "
                           f"Brier score: {number(selected.get('brier_score'))}."))
     if baseline:
@@ -114,7 +114,7 @@ def anomaly_facts(data):
 def location_facts(data):
     cell, pred = data["cell"], data["prediction"]
     facts = [Fact("location.prediction", "/api/predict/location",
-                  f"Known grid ({cell['cx']}, {cell['cy']}), centre "
+                  f"Event: {data.get('event_name', 'recorded event')}. Known grid ({cell['cx']}, {cell['cy']}), centre "
                   f"({cell['latitude']:.5f}, {cell['longitude']:.5f}): "
                   f"{pred['recurrence_probability']:.2%} recurrence probability, "
                   f"{pred['risk_level']} relative band, model {pred['model_name']}; "
