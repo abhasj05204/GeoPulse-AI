@@ -4,24 +4,16 @@ services:
     runtime: python
     plan: free
     region: oregon
-    buildCommand: pip install -r requirements.txt && pip install -e .
+    buildCommand: pip install -r requirements.txt && pip install -e . && GEOPULSE_DEPLOY_REFERENCE=true python scripts/restore_reference.py
     startCommand: bash scripts/start_api.sh
-    healthCheckPath: /api/health
+    healthCheckPath: /api/ready
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.11
-      - key: GEOPULSE_TRAIN_ON_START
+      - key: GEOPULSE_DEPLOY_REFERENCE
         value: "true"
-      - key: GEOPULSE_TRAIN_START
-        value: "2025-01-01"
-      - key: GEOPULSE_TRAIN_END
-        value: "2025-07-01"
-      - key: GEOPULSE_TRAIN_LIMIT
-        value: "30000"
-      - key: GEOPULSE_CELL_SIZE_M
-        value: "1000"
-      - key: GEOPULSE_INFRA_TYPES
-        value: "Street Condition,Street Light Condition,Sidewalk Condition,Sewer,Water System,Highway Condition,Traffic Signal Condition,Water Leak"
+      - key: GEOPULSE_TRAIN_ON_START
+        value: "false"
       - key: LOG_LEVEL
         value: INFO
       - key: SOCRATA_APP_TOKEN
