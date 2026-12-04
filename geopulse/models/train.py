@@ -14,7 +14,6 @@ from sklearn.metrics import (
     average_precision_score,
     brier_score_loss,
     f1_score,
-    precision_recall_curve,
     precision_score,
     recall_score,
     roc_auc_score,
@@ -24,6 +23,8 @@ from sklearn.preprocessing import StandardScaler
 
 from geopulse.config import ARTIFACTS
 from geopulse.features.panel import FEATURES
+from geopulse.models.calibration import SigmoidCalibratedClassifier
+from geopulse.models.thresholds import choose_thresholds
 from geopulse.models.validation import chronological_holdout, temporal_cv_scores, temporal_oof_predictions
 
 
@@ -96,19 +97,21 @@ def train_models(
     if len(oof_y) == 0:
         raise ValueError("No out-of-fold predictions available for threshold selection")
 
-    precision, recall, thresholds = precision_recall_curve(oof_y, oof_prob)
-    f1_values = 2 * precision[:-1] * recall[:-1] / (precision[:-1] + recall[:-1] + 1e-12)
-    decision_threshold = float(thresholds[int(np.argmax(f1_values))]) if len(thresholds) else 0.5
-    medium, high = np.quantile(oof_prob, [0.5, 0.8]).tolist()
-    if high <= medium:
-        high = float(np.nextafter(medium, 1.0))
-    risk_thresholds = {
-        "medium": float(medium),
-        "high": float(high),
-        "method": "50th/80th percentile of temporal out-of-fold probabilities",
-    }
-
+    raw_probability = selected.predict_proba(Xte)[:, 1]
+    selected = SigmoidCalibratedClassifier(selected).fit(Xtr, ytr)
+    selected.calibrate(oof_y, oof_prob)
+    calibrated_oof = selected.transform_probabilities(oof_prob)
+    decision_threshold, risk_thresholds = choose_thresholds(oof_y, calibrated_oof)
     probability = selected.predict_proba(Xte)[:, 1]
+    calibration = {
+        "method": "sigmoid_logit_on_purged_oof",
+        "oof_rows": len(oof_y),
+        "raw_holdout_brier": float(brier_score_loss(yte, raw_probability)),
+        "calibrated_holdout_brier": float(brier_score_loss(yte, probability)),
+        "raw_holdout_pr_auc": float(average_precision_score(yte, raw_probability)),
+        "calibrated_holdout_pr_auc": float(average_precision_score(yte, probability)),
+        "threshold_data": "same development OOF rows as calibration; holdout untouched",
+    }
     predicted = probability >= decision_threshold
     operating = {
         "decision_threshold": decision_threshold,
@@ -136,6 +139,7 @@ def train_models(
         "horizon_days": horizon_days,
         "decision_threshold": decision_threshold,
         "risk_thresholds": risk_thresholds,
+        "calibration": calibration,
     }, out / "recurrence_model.joblib")
 
     perm = permutation_importance(
