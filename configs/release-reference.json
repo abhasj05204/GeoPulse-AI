@@ -1,0 +1,13 @@
+{
+  "tag": "geopulse-models-v1",
+  "sha256": "0dffcfacbe05270f5c2e51432cb5b6645e388dda4309b6000435d9b9ab4310a0",
+  "source_workflows": {
+    "nyc_panel": 47323650092,
+    "nyc_model": 47386002164,
+    "usgs": 47410761411
+  },
+  "datasets": [
+    "nyc311",
+    "usgs_socal"
+  ]
+}

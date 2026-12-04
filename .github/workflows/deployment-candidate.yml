@@ -1,0 +1,66 @@
+name: Deployment candidate startup checks
+on:
+  push:
+    branches: [feat/phase-12-release]
+    paths:
+      - 'configs/release-reference.json'
+      - 'scripts/restore_reference.py'
+      - 'scripts/start_api.sh'
+      - '.github/workflows/deployment-candidate.yml'
+      - 'requirements.txt'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  startup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GEOPULSE_DEPLOY_REFERENCE: "true"
+      GEOPULSE_TRAIN_ON_START: "true"
+      GEOPULSE_STORAGE_DIR: candidate-storage
+      GEOPULSE_API_URL: http://127.0.0.1:8000
+      GEMINI_API_KEY: ""
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -e . playwright
+      - run: pip check
+      - name: Restore public release and verify repeat startup
+        run: |
+          python scripts/restore_reference.py
+          python scripts/restore_reference.py
+      - run: python -m playwright install --with-deps chromium
+      - name: Start exact deployment services
+        run: |
+          bash scripts/start_api.sh > api.log 2>&1 &
+          streamlit run dashboard/app.py --server.address 127.0.0.1 --server.port 8501 > dashboard.log 2>&1 &
+          for url in http://127.0.0.1:8000/api/ready http://127.0.0.1:8000/api/ready?dataset=usgs_socal http://127.0.0.1:8501/_stcore/health; do
+            curl --fail --retry 30 --retry-connrefused --retry-delay 2 "$url"
+          done
+      - name: Test NYC dashboard
+        env:
+          GEOPULSE_BROWSER_DATASET: nyc311
+        run: |
+          python scripts/smoke_dashboard_browser.py
+          python scripts/smoke_dashboard_interactions.py
+      - name: Test USGS dashboard
+        run: |
+          python scripts/smoke_dashboard_browser.py
+          python scripts/smoke_dashboard_interactions.py
+      - name: Report local runtime memory observations
+        run: ps -eo pid,rss,comm,args | grep -E 'uvicorn backend.main|streamlit run dashboard/app' | grep -v grep || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deployment-candidate-evidence
+          path: |
+            api.log
+            dashboard.log
+            dashboard-preview/
+          if-no-files-found: warn
