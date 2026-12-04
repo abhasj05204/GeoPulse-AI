@@ -41,6 +41,9 @@ jobs:
             artifacts/*.json
             artifacts/*.joblib
             data/processed/cell_day_panel.csv
+            data/processed/observed_panel.csv
+            data/processed/inference_snapshot.csv
+            data/processed/spatial_metadata.json
             data/processed/source_audit.json
             data/raw/nyc311.manifest.json
           if-no-files-found: ignore

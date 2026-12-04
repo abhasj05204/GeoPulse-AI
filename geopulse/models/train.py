@@ -31,6 +31,7 @@ def train_models(
     panel: pd.DataFrame,
     output_dir: str | Path = ARTIFACTS,
     tuned_params: dict | None = None,
+    spatial_metadata: dict | None = None,
 ) -> dict:
     dates = pd.to_datetime(panel.created_date)
     cutoff = dates.quantile(0.8)
@@ -132,6 +133,7 @@ def train_models(
         "model": selected,
         "model_name": best,
         "feature_columns": FEATURES,
+        "spatial_metadata": spatial_metadata,
         "cutoff": str(cutoff),
         "decision_threshold": decision_threshold,
         "risk_thresholds": risk_thresholds,
@@ -156,6 +158,7 @@ def train_models(
     )
     report = {
         "best_model": best,
+        "spatial_metadata": spatial_metadata,
         "selection_metric": "mean temporal cross-validation PR-AUC",
         "temporal_cutoff": str(cutoff),
         "train_rows": len(train),
