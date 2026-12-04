@@ -9,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from backend.core import _dataset, _dataset_ids
+from backend.middleware import BodyLimitMiddleware
 from backend.routes import analyst, analytics, catalog, models, spatial
 
 logging.basicConfig(
@@ -21,6 +22,7 @@ logger = logging.getLogger("geopulse.api")
 def create_app():
     app = FastAPI(title="GeoPulse AI API", version="0.7.0",
                   description="Dataset-aware geospatial event recurrence analytics")
+    app.add_middleware(BodyLimitMiddleware)
     app.middleware("http")(request_logging)
     app.add_exception_handler(RequestValidationError, validation_error)
     for module in (catalog, models, analytics, spatial, analyst):
