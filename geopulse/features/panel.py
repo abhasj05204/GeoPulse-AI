@@ -108,7 +108,12 @@ def label_panel(history: pd.DataFrame, horizon_days: int = 30) -> pd.DataFrame:
     )
     panel["target"] = future.gt(0).astype("int8")
     remaining = panel.groupby(CELL_KEYS).cumcount(ascending=False)
-    return panel[remaining >= horizon_days].dropna(subset=FEATURES).reset_index(drop=True)
+    # A cell is eligible only after its first recorded event is observable.
+    # This avoids using future cell discovery to populate earlier training rows.
+    cumulative = panel.groupby(CELL_KEYS, sort=False)["count"].cumsum()
+    known_before_date = (cumulative - panel["count"]) > 0
+    eligible = (remaining >= horizon_days) & known_before_date
+    return panel.loc[eligible].dropna(subset=FEATURES).reset_index(drop=True)
 
 
 def build_panels(
