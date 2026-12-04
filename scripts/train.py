@@ -1,4 +1,4 @@
-"""Train GeoPulse from a local CSV or stratified NYC 311 download."""
+"""Train a separate model for a built-in or custom geographic event dataset."""
 import argparse
 import hashlib
 from datetime import date
@@ -97,6 +97,7 @@ def main():
     metadata = {
         "dataset_id": profile.dataset_id,
         "event_name": profile.event_name,
+        "event_categories": sorted(clean.complaint_type.unique().tolist()),
         "crs": crs,
         "cell_size_m": args.cell_size_m,
         "horizon_days": args.horizon_days,
@@ -116,7 +117,7 @@ def main():
         else None
     )
     rf_params = (
-        optimize_random_forest(panel, args.trials, horizon_days=args.horizon_days)["best_params"]
+        optimize_random_forest(panel, args.trials, output_dir=paths.artifacts, horizon_days=args.horizon_days)["best_params"]
         if args.tune
         else None
     )

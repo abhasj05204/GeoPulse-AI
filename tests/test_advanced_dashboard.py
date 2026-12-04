@@ -10,6 +10,7 @@ def test_dashboard_renders_advanced_artifacts(monkeypatch):
     diagnostics = evaluation_diagnostics([0, 0, 1, 1], [0.2, 0.6, 0.4, 0.8],
                                          [0.1, 0.4, 0.7, 0.9], 0.5)
     responses = {
+        "/api/datasets": {"datasets": [{"dataset_id": "nyc311", "event_name": "service request", "crs": "EPSG:32618"}]},
         "/api/health": {"status": "ok", "model_available": True},
         "/api/analytics/summary": {
             "panel_rows": 10, "spatial_cells": 2, "panel_events": 3,

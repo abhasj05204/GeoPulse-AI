@@ -4,6 +4,7 @@ import plotly.express as px
 import requests
 import streamlit as st
 from dotenv import load_dotenv
+from urllib.parse import urlencode
 
 from dashboard.api_client import api_base_url, get_json, post_json
 from dashboard.ml_charts import evaluation_charts, shap_global_chart, shap_local_chart
@@ -15,15 +16,24 @@ st.caption("Predict. Prioritize. Prevent. · Geospatial complaint recurrence int
 api = api_base_url()
 
 
+def dataset_url(path):
+    return path if dataset_id == "nyc311" else f"{path}?{urlencode({'dataset': dataset_id})}"
+
+
 def get(path, timeout=20):
-    return get_json(api, path, timeout)
+    return get_json(api, dataset_url(path), timeout)
 
 
 def post(path, payload, timeout=30):
-    return post_json(api, path, payload, timeout)
+    return post_json(api, dataset_url(path), payload, timeout)
 
 
 try:
+    catalog = get_json(api, "/api/datasets", 20)["datasets"]
+    choices = {item["dataset_id"]: item for item in catalog}
+    dataset_id = st.sidebar.selectbox("Dataset", list(choices), format_func=lambda key: key)
+    selected = choices[dataset_id]
+    st.caption(f"Dataset: {dataset_id} · {selected['event_name']} · {selected.get('crs') or 'Unspecified CRS'}")
     health = get("/api/health")
     a, b = st.columns(2)
     a.metric("API", health["status"])
@@ -66,11 +76,11 @@ with tabs[0]:
         st.caption("Low/Medium/High are relative bands from temporal out-of-fold probabilities, not absolute severity levels.")
         trends = get("/api/analytics/trends")
         trend = pd.DataFrame(trends["daily"])
-        st.subheader("Daily complaint activity")
+        st.subheader("Daily recorded event activity")
         st.caption(f"Data scope: {trends.get('data_scope', 'labelled')} panel")
         st.plotly_chart(
             px.line(trend, x="created_date", y="complaint_count",
-                    labels={"created_date": "Date", "complaint_count": "Complaint count"}),
+                    labels={"created_date": "Date", "complaint_count": "Event count"}),
             use_container_width=True,
         )
         importance = get("/api/explain")
@@ -137,12 +147,21 @@ with tabs[3]:
         "mean_daily_30d": 0.267, "days_since_last": 4.0, "neighbor_count_30d": 12.0,
         "day_of_week": 1.0, "month": 6.0, "x_km": 580.0, "y_km": 4500.0,
     }
-    with st.form("prediction"):
+    if dataset_id != "nyc311":
+        try:
+            sample = get("/api/features/sample")
+            defaults = sample["features"]
+            st.caption(f"Feature defaults from {dataset_id} snapshot on {sample['as_of']}.")
+        except requests.RequestException:
+            defaults = {}
+            st.info("Train this dataset before generating predictions.")
+    with st.form(f"prediction_{dataset_id}"):
+
         cols = st.columns(3)
         features = {}
         for i, (name, value) in enumerate(defaults.items()):
-            features[name] = cols[i % 3].number_input(name, value=float(value))
-        submitted = st.form_submit_button("Estimate recurrence risk")
+            features[name] = cols[i % 3].number_input(name, value=float(value), key=f"{dataset_id}_{name}")
+        submitted = st.form_submit_button("Estimate recurrence risk", disabled=not defaults)
     if submitted:
         try:
             out = post("/api/predict", {"features": features})

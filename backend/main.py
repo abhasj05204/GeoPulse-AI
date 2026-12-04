@@ -304,6 +304,19 @@ def latest_risks():
     }
 
 
+@app.get("/api/features/sample")
+def sample_features():
+    predictor, latest, metadata, lon, lat, _, _ = _spatial_snapshot()
+    row = latest.iloc[0]
+    return {
+        "dataset_id": _dataset.get(),
+        "as_of": metadata["as_of"],
+        "latitude": float(lat[0]),
+        "longitude": float(lon[0]),
+        "features": {name: float(row[name]) for name in predictor.features},
+    }
+
+
 @app.get("/api/anomalies")
 def latest_anomalies():
     predictor, latest, metadata, lon, lat, _, _ = _spatial_snapshot()
