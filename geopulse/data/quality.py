@@ -5,17 +5,17 @@ from pathlib import Path
 
 import pandas as pd
 
-from geopulse.data.nyc311 import validate_with_audit
+from geopulse.data.adapters import normalize_events
+from geopulse.data.profiles import DatasetProfile, NYC
 
 
-def inspect_source(path: str | Path) -> tuple[pd.DataFrame, dict]:
+def inspect_source(path: str | Path, profile: DatasetProfile = NYC) -> tuple[pd.DataFrame, dict]:
     source = Path(path)
     digest = hashlib.sha256()
     with source.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
-    frame = pd.read_csv(source, low_memory=False, dtype={"unique_key": "string"})
-    clean, report = validate_with_audit(frame)
+    clean, report = normalize_events(source, profile)
     report["source_file"] = source.name
     report["sha256"] = digest.hexdigest()
     manifest_path = source.with_suffix(".manifest.json")
@@ -23,6 +23,8 @@ def inspect_source(path: str | Path) -> tuple[pd.DataFrame, dict]:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         if manifest.get("sha256") != report["sha256"]:
             raise ValueError("Source file does not match acquisition manifest")
+        if manifest.get("dataset_id", profile.dataset_id) != profile.dataset_id:
+            raise ValueError("Acquisition manifest dataset does not match selected profile")
         report["acquisition"] = manifest
     return clean, report
 
