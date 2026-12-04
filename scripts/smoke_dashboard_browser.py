@@ -1,10 +1,13 @@
 """Headless browser smoke checks against a real, saved dataset; no deployment."""
+import os
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-OUT = Path("dashboard-preview")
-OUT.mkdir(exist_ok=True)
+DATASET = os.getenv("GEOPULSE_BROWSER_DATASET", "usgs_socal")
+HORIZON = 30 if DATASET == "nyc311" else 14
+OUT = Path("dashboard-preview") / DATASET
+OUT.mkdir(parents=True, exist_ok=True)
 
 
 def main():
@@ -15,8 +18,9 @@ def main():
         page.goto("http://127.0.0.1:8501", wait_until="domcontentloaded")
         sidebar = page.get_by_test_id("stSidebar")
         expect(sidebar.get_by_text("GEOSPATIAL INTELLIGENCE STUDIO")).to_be_visible()
-        sidebar.get_by_role("combobox").click()
-        page.get_by_role("option", name="USGS SOCAL", exact=True).click()
+        if DATASET != "nyc311":
+            sidebar.get_by_role("combobox").click()
+            page.get_by_role("option", name=DATASET.replace("_", " ").upper(), exact=True).click()
 
         def visit(name, title, *, chart=False, screenshot=True):
             sidebar.get_by_text(name, exact=True).click()
@@ -40,7 +44,9 @@ def main():
         visit("Hotspot Detection", "Discover spatial clusters", screenshot=False)
         page.locator('input[type="file"]').set_input_files({
             "name": "synthetic-points.csv", "mimeType": "text/csv",
-            "buffer": b"latitude,longitude\n34.0,-117.0\n34.0001,-117.0001\n34.0002,-117.0002\n",
+            "buffer": (b"latitude,longitude\n40.7,-73.9\n40.7001,-73.9001\n40.7002,-73.9002\n"
+                       if DATASET == "nyc311" else
+                       b"latitude,longitude\n34.0,-117.0\n34.0001,-117.0001\n34.0002,-117.0002\n"),
         })
         expect(page.get_by_role("button", name="Run DBSCAN")).to_be_visible()
         page.get_by_role("button", name="Run DBSCAN").click()
@@ -53,7 +59,7 @@ def main():
         print("BROWSER_CELL_HANDOFF_PASSED")
         visit("Risk Prediction", "Estimate recurrence", screenshot=False)
         page.get_by_role("button", name="Estimate risk at coordinates").click()
-        expect(page.get_by_text("14-day recurrence", exact=True)).to_be_visible(timeout=120000)
+        expect(page.get_by_text(f"{HORIZON}-day recurrence", exact=True)).to_be_visible(timeout=120000)
         expect(page.get_by_test_id("stPlotlyChart").first).to_be_visible()
         page.screenshot(path=str(OUT / "risk-prediction.png"))
         visit("Anomaly Detection", "Investigate unusual activity", chart=True)
