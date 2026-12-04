@@ -16,7 +16,7 @@ This is an AIML research portfolio project, not an operational hazard alert syst
 | NYC 311, bounded 2025 sample, 30-day horizon | Logistic Regression | 0.5730 | 0.6803 | 0.2259 |
 | USGS 2024 catalogue, 14-day horizon | Random Forest | 0.3243 | 0.7483 | 0.0878 |
 
-The USGS prior baseline AP was 0.1110 (approximately 2.92x lower than the selected model). The experiments concern recorded-event recurrence, not severity, seismic hazard or earthquake forecasting. The two domains are not directly comparable. See [verified results and caveats](docs/results.md).
+The USGS prior baseline AP was 0.1110 (selected-model AP is approximately 2.92 times the prior baseline AP). The experiments concern recorded-event recurrence, not severity, seismic hazard or earthquake forecasting. The two domains are not directly comparable. See [verified results and caveats](docs/results.md).
 
 Phase 10's reference checks passed 181 tests, achieved 82% combined statement/branch coverage, and exercised all ten dashboard workspaces in Chromium. The dependency audit reported no known vulnerabilities in that scanned environment; it is not a security certification. Live Gemini remains unverified without an API key in CI.
 
@@ -91,6 +91,7 @@ Ten dedicated workspaces: Overview, Dataset Explorer, Spatial Intelligence, Hots
 ruff check geopulse backend dashboard scripts
 python -m coverage run -m pytest
 python -m coverage report --fail-under=80
+python scripts/check_docs.py
 ```
 
 - [Post-merge Phase 10 CI](https://github.com/abhasj05204/GeoPulse-AI/actions/runs/47403605461)
