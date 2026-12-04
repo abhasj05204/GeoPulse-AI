@@ -1,0 +1,62 @@
+name: Real dataset release regression
+on:
+  push:
+    branches: [feat/phase-10-quality]
+    paths:
+      - '.github/workflows/release-regression.yml'
+      - 'scripts/smoke_concurrency.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      GEOPULSE_STORAGE_DIR: qa-bundle
+      GEOPULSE_API_URL: http://127.0.0.1:8000
+      GEMINI_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e . playwright
+      - uses: actions/download-artifact@v4
+        with:
+          name: geopulse-usgs-benchmark
+          run-id: 47388968760
+          github-token: ${{ github.token }}
+          path: qa-reference
+      - name: Retrain from saved real USGS source without external acquisition
+        run: python scripts/train.py --dataset usgs_socal --input qa-reference/data/raw/usgs_socal/usgs_socal.csv --cell-size-m 20000 --horizon-days 14 --tune --trials 2
+      - run: python scripts/smoke_api.py
+      - run: python scripts/smoke_analyst.py
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - run: python scripts/smoke_concurrency.py
+      - run: python -m playwright install --with-deps chromium
+      - name: Start local services
+        run: |
+          uvicorn backend.main:app --host 127.0.0.1 --port 8000 > api.log 2>&1 &
+          streamlit run dashboard/app.py --server.address 127.0.0.1 --server.port 8501 > dashboard.log 2>&1 &
+          for url in http://127.0.0.1:8000/api/ready?dataset=usgs_socal http://127.0.0.1:8501/_stcore/health; do
+            curl --fail --retry 30 --retry-connrefused --retry-delay 2 "$url"
+          done
+      - run: python scripts/smoke_dashboard_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-regression-evidence
+          path: |
+            qa-bundle/artifacts/usgs_socal/
+            qa-bundle/data/processed/usgs_socal/
+            dashboard-preview/
+            api.log
+            dashboard.log
+          if-no-files-found: warn
