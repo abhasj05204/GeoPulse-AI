@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException
 from backend.core import _dataset, _paths
 from backend.schemas import PredictionRequest
 from backend.services.artifacts import read_json
-from backend.services.models import _predictor
+from backend.services.models import _predictor, validate_features
 
 router = APIRouter(tags=["Models and explanations"])
 
@@ -62,6 +62,7 @@ def explain_prediction(payload: PredictionRequest):
         predictor = _predictor()
         if predictor.explanation_background is None:
             raise HTTPException(503, "SHAP reference unavailable; retrain the model")
+        validate_features(payload.features, predictor.features)
         return predictor.explain(payload.features)
     except FileNotFoundError as exc:
         raise HTTPException(503, str(exc)) from exc
@@ -73,6 +74,7 @@ def explain_prediction(payload: PredictionRequest):
 def predict(payload: PredictionRequest):
     try:
         predictor = _predictor()
+        validate_features(payload.features, predictor.features)
         result = predictor.predict([payload.features])[0]
         result["dataset_id"] = _dataset.get()
         if predictor.spatial_metadata is not None:

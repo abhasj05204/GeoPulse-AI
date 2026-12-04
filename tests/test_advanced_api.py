@@ -27,6 +27,7 @@ def test_local_explanation_endpoint(monkeypatch, tmp_path):
     monkeypatch.setattr(core, "MODEL_PATH", model)
     class Predictor:
         explanation_background = True
+        features = ["count_7d"]
 
         def __init__(self, path):
             pass
