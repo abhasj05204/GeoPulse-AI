@@ -19,23 +19,40 @@ def test_infrastructure_filter_is_explicit():
 def test_infrastructure_filter_reports_unmatched_categories():
     with pytest.raises(ValueError): filter_infrastructure_complaints(pd.DataFrame({"complaint_type":["Noise"]}),["Street Condition"])
 
-def test_downloader_samples_multiple_time_slices(tmp_path,monkeypatch):
-    calls=[]
+def test_downloader_samples_multiple_days(tmp_path, monkeypatch):
+    import json
+    from hashlib import sha256
+
+    calls = []
+
     class Response:
-        def __init__(self,payload): self.payload=payload
-        def raise_for_status(self): pass
-        def json(self): return self.payload
-    counter={"id":0}
-    def fake_get(url,**kwargs):
-        params=kwargs["params"]; calls.append(params); size=int(params["$limit"])
-        rows=[]
-        for _ in range(size):
-            counter["id"]+=1
-            rows.append({"unique_key":str(counter["id"]),"created_date":"2024-01-01","complaint_type":"Street Condition","latitude":"40.7","longitude":"-73.9"})
-        return Response(rows)
-    monkeypatch.setattr("geopulse.data.nyc311.requests.get",fake_get)
-    path=download_nyc311(tmp_path/"raw.csv",date(2024,1,1),date(2024,2,1),limit=6)
-    assert len(pd.read_csv(path))==6
-    assert len(calls)==3
-    assert len({c["$where"] for c in calls})==3
-    assert all("$offset" not in c for c in calls)
+        def __init__(self, payload):
+            self.payload = payload
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.payload
+
+    def fake_get(url, **kwargs):
+        params = kwargs["params"]
+        if params["$select"] == "count(*) AS total":
+            return Response([{"total": "100"}])
+        calls.append(params)
+        return Response([
+            {"unique_key": str(len(calls) * 100 + i), "created_date": "2024-01-01",
+             "complaint_type": "Street Condition", "latitude": "40.7", "longitude": "-73.9"}
+            for i in range(params["$limit"])
+        ])
+
+    monkeypatch.setattr("geopulse.data.nyc311.requests.get", fake_get)
+    path = download_nyc311(tmp_path / "raw.csv", date(2024, 1, 1), date(2024, 1, 4), limit=6)
+    assert len(pd.read_csv(path)) == 6
+    assert len(calls) == 3
+    assert len({c["$where"] for c in calls}) == 3
+    assert all(c["$order"] == "created_date ASC, unique_key ASC" for c in calls)
+    manifest = json.loads(path.with_suffix(".manifest.json").read_text())
+    assert manifest["saved_rows"] == 6
+    assert manifest["sha256"] == sha256(path.read_bytes()).hexdigest()
+    assert manifest["sampling_method"] == "daily_random_block"

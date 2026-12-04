@@ -1,9 +1,9 @@
 name: Python quality checks
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, 'feat/**', 'fix/**', 'refactor/**']
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   workflow_dispatch:
 jobs:
   test:

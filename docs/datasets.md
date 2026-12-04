@@ -4,7 +4,17 @@
 
 Primary source: [NYC Open Data dataset erm2-nwe9](https://data.cityofnewyork.us/Social-Services/311-Service-Requests-from-2010-to-Present/erm2-nwe9/data). The city describes it as a daily-updated set of service requests that can be directed to specific agencies. The source page currently lists 23.2 million rows and 44 columns; fields include unique key, created date, complaint type, latitude, and longitude. The city warns that expected values can change and category value lists are not exhaustive. Verify the live schema before each formal acquisition.
 
-The downloader samples across calendar months and within each month at early, middle, and late time slices so a bounded download is not restricted to the earliest records in the entire requested period. The download is a sample, not a census. Record query dates, requested limit, returned row count, acquisition time, and source audit.
+## Acquisition and provenance
+
+The current downloader divides the requested record budget over calendar days. Within each nonempty day it queries the source count and uses a seeded random offset to select a contiguous block in stable timestamp/unique-key order. This improves daily coverage over the original earliest-record time-slice approach. For budgets smaller than the number of days, selected days are spread across the interval.
+
+A bounded acquisition is still a clustered sample, not a census or a uniform random sample. It cannot establish that an unobserved cell/day has no complaints; do not treat historical sample-based metrics as full-population evidence. Daily budgets are not redistributed when a day has fewer records than requested.
+
+For a complete geocoded acquisition over a bounded date range, use `python scripts/train.py --start 2025-01-01 --end 2025-02-01 --full`. This can be much larger than the default sample. It retrieves all returned geocoded source records using pagination; source updates during acquisition can affect offset-based pagination, so prefer a fixed historical interval and retain the exact raw file. Rows without coordinates are excluded at the source. Keep a sufficiently long observation period for model training.
+
+Use `--seed` to reproduce the sampling offsets for an unchanged source. Each download writes a sibling `.manifest.json` containing the source URL, date window, UTC acquisition time, seed, per-day counts and offsets, row totals and SHA-256 fingerprint. The raw CSV is the reproducible snapshot; the live source can change.
+
+The recorded January–June 2025 experiment predates this acquisition change. Its metrics have not been recomputed.
 
 ## Infrastructure cohort
 
@@ -12,7 +22,7 @@ The default modelling cohort includes `Street Condition`, `Street Light Conditio
 
 ## Data handling
 
-A Socrata application token is optional for small exploratory downloads but recommended for larger acquisitions. Set `SOCRATA_APP_TOKEN` locally. Raw and processed datasets are excluded from Git. Keep a source audit with row counts, date coverage, invalid coordinates, duplicate counts, and top complaint categories.
+A Socrata application token is optional for small exploratory downloads but recommended for larger acquisitions. Set `SOCRATA_APP_TOKEN` locally. Raw and processed datasets are excluded from Git. Both inspection and training generate a source audit with row counts, invalid timestamps, invalid coordinates, blank categories, duplicates, missing identifiers, date coverage, and top complaint categories. Invalid field counts may overlap; the total invalid row count is deduplicated. Coverage is measured before filtering. The audit verifies the acquisition fingerprint when a manifest is present and includes the actual training cohort and configuration. Ambiguous and nonexistent local daylight-saving timestamps are rejected; explicit timezone offsets are converted to UTC.
 
 ## Spatial context
 
