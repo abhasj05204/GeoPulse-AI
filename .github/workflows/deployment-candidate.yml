@@ -8,6 +8,8 @@ on:
       - 'scripts/start_api.sh'
       - '.github/workflows/deployment-candidate.yml'
       - 'requirements.txt'
+      - 'geopulse/models/explanations.py'
+      - 'backend/services/artifacts.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -53,8 +55,18 @@ jobs:
         run: |
           python scripts/smoke_dashboard_browser.py
           python scripts/smoke_dashboard_interactions.py
-      - name: Report local runtime memory observations
-        run: ps -eo pid,rss,comm,args | grep -E 'uvicorn backend.main|streamlit run dashboard/app' | grep -v grep || true
+      - name: Check serving memory after both dashboard workloads
+        run: |
+          python - <<'PY'
+          import subprocess
+          processes = subprocess.check_output(["ps", "-eo", "rss,args"], text=True).splitlines()
+          for name in ("uvicorn backend.main:app", "streamlit run dashboard/app.py"):
+              values = [int(line.split()[0]) for line in processes if name in line and "python" in line and "ps -eo" not in line]
+              assert values, name
+              memory = max(values) / 1024
+              print(f"SERVING_RSS: {name} {memory:.1f} MiB")
+              assert memory < 460, (name, memory)
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

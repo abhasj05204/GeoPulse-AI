@@ -48,19 +48,59 @@ def global_explanation(model, background, test):
     }
 
 
+def local_permutation_values(model, background, row):
+    """Approximate interventional Shapley values with six deterministic paths.
+
+    Average marginal probability changes over paired forward/reverse permutations
+    and the saved development background. No SHAP/Numba import at serving time.
+    """
+    if len(row) != 1 or background.empty:
+        raise ValueError("Local explanation requires one row and a reference background")
+    reference = background[FEATURES].to_numpy(dtype=float)
+    target = row[FEATURES].iloc[0].to_numpy(dtype=float)
+    if not np.isfinite(reference).all() or not np.isfinite(target).all():
+        raise ValueError("Explanation inputs must be finite")
+    count = len(FEATURES)
+    rng = np.random.default_rng(42)
+    orders = []
+    for _ in range(3):
+        order = rng.permutation(count)
+        orders.extend((order, order[::-1]))
+
+    def probability(values):
+        return model.predict_proba(pd.DataFrame(values, columns=FEATURES))[:, 1]
+
+    base = float(probability(reference).mean())
+    prediction = float(probability(target.reshape(1, -1))[0])
+    contributions = np.zeros(count)
+    # Bound each batch to one path rather than materializing all permutations.
+    for order in orders:
+        state = reference.copy()
+        batches = [state.copy()]
+        for feature in order:
+            state[:, feature] = target[feature]
+            batches.append(state.copy())
+        probabilities = probability(np.concatenate(batches))
+        means = probabilities.reshape(count + 1, len(reference)).mean(axis=1)
+        contributions[order] += np.diff(means)
+    return contributions / len(orders), base, prediction
+
+
 def local_explanation(model, background, row):
-    values, bases, predictions = explain_rows(model, background, row)
+    values, base, prediction = local_permutation_values(model, background, row)
     contributions = [
         {"feature": feature, "value": float(row.iloc[0][feature]), "shap_value": float(value)}
-        for feature, value in zip(FEATURES, values[0])
+        for feature, value in zip(FEATURES, values)
     ]
     contributions.sort(key=lambda item: abs(item["shap_value"]), reverse=True)
     return {
         "method": "permutation_shap",
         "output_space": "calibrated_probability",
-        "base_probability": float(bases[0]),
-        "predicted_probability": float(predictions[0]),
-        "additivity_error": float(abs(bases[0] + values[0].sum() - predictions[0])),
+        "base_probability": base,
+        "predicted_probability": prediction,
+        "additivity_error": float(abs(base + values.sum() - prediction)),
         "contributions": contributions,
-        "limitations": "Approximate model attribution, not causal evidence.",
+        "reference_rows": len(background),
+        "permutation_paths": 6,
+        "limitations": "Approximate interventional Shapley attribution using six paired permutation paths, not causal evidence.",
     }
