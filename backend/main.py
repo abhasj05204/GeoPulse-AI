@@ -62,7 +62,7 @@ async def request_logging(request: Request, call_next):
         else:
             # Health, catalog and independent clustering do not depend on a published bundle.
             guarded = request.url.path.startswith("/api/") and request.url.path not in {
-                "/api/health", "/api/datasets", "/api/hotspots", "/api/ai/status", "/api/ai/summary",
+                "/api/health", "/api/datasets", "/api/hotspots", "/api/ai/status", "/api/ai/summary", "/api/release",
             }
             signature = publication_signature() if guarded else None
             response = await call_next(request)
