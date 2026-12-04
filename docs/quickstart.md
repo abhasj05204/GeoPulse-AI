@@ -18,7 +18,7 @@ python -m pip install -e ".[dev]"
 python -m pip check
 ```
 
-Copy `.env.example` to `.env` using your editor or shell. Do not commit credentials. Optional Gemini configuration enables the analyst's provider; local fallback works without it. For separate service processes, ensure environment variables point to the same storage and API URL.
+Copy `.env.example` to `.env` using your editor or shell. Do not commit credentials. Optional Gemini configuration enables the analyst's provider; local fallback works without it. Export any non-default environment variables into the shell before starting training or either service. Storage configuration is evaluated at import time; simply editing .env is not sufficient for every entry point. For separate service processes, use the same storage location and set GEOPULSE_API_URL for Streamlit. Never paste secrets into command history; use a suitable local secret-loading method.
 
 ## 2. Train a dataset
 

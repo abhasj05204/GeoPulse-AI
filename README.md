@@ -56,10 +56,11 @@ Python 3.11 is recommended. From the repository root:
 python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux: source .venv/bin/activate
+python -m pip install --upgrade pip "setuptools>=84.1.0"
 python -m pip install -e ".[dev]"
 ```
 
-Copy `.env.example` to `.env` and configure only the optional provider keys you need. Train a model before starting inference. For example, acquire the same fixed USGS catalogue scope:
+Copy `.env.example` to `.env` as a reference and export non-default environment variables before starting each process; configure optional provider keys securely. Train a model before starting inference. For example, acquire the same fixed USGS catalogue scope:
 
 ```bash
 python scripts/train.py --dataset usgs_socal --start 2024-01-01 --end 2025-01-01 --full --cell-size-m 20000 --horizon-days 14 --tune --trials 2
