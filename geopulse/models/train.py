@@ -22,6 +22,7 @@ from xgboost import XGBClassifier
 
 from geopulse.config import ARTIFACTS
 from geopulse.features.panel import FEATURES
+from geopulse.models.anomaly import fit_anomaly_detector, anomaly_summary
 from geopulse.models.calibration import SigmoidCalibratedClassifier
 from geopulse.models.thresholds import choose_thresholds
 from geopulse.models.spatial_validation import spatial_block_validation
@@ -147,11 +148,14 @@ def train_models(
     }
     selected_probability_metrics = probability_metrics(yte, probability)
     spatial_validation = spatial_block_validation(train, test)
+    anomaly = fit_anomaly_detector(train)
+    anomaly_report = anomaly_summary(anomaly, test)
 
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     joblib.dump({
         "model": selected,
+        "anomaly_detector": anomaly,
         "model_name": best,
         "feature_columns": FEATURES,
         "spatial_metadata": spatial_metadata,
@@ -195,6 +199,7 @@ def train_models(
         "selected_model_operating_metrics": operating,
         "selected_model_probability_metrics": selected_probability_metrics,
         "spatial_validation": spatial_validation,
+        "anomaly_detection": anomaly_report,
         "calibration": calibration,
         "risk_thresholds": risk_thresholds,
     }
